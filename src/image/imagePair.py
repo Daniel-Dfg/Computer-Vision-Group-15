@@ -13,3 +13,4 @@ class ImagePair(BaseModel):
     def references_validity(self):
         if self.ref_id == self.target_id:
             raise AttributeError("ref_id == target_id")
+        return self

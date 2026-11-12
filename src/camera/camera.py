@@ -13,14 +13,14 @@ CamsParamsNames and CamParamsValues are helpers.
 """
 
 class CamsParamsNames(StrEnum):
-    name = auto()
+    param_name = auto()
     expected_dimensions = auto()
     lower_bounds = auto()
     upper_bounds = auto()
 
-class CamsParamsValues(enum):
+class CamsParamsValues():
     K : dict[CamsParamsNames, Any] = \
-        {CamsParamsNames.name : "K",
+        {CamsParamsNames.param_name : "K",
          CamsParamsNames.expected_dimensions : (3,3),
          CamsParamsNames.lower_bounds : np.array([
         [     0,       0,      0],  # fx >= 0, s = 0, cx >= 0
@@ -33,7 +33,7 @@ class CamsParamsValues(enum):
         [     0,       0,      1]
     ])}
     R : dict[CamsParamsNames, Any] = \
-        {CamsParamsNames.name : "R",
+        {CamsParamsNames.param_name : "R",
          CamsParamsNames.expected_dimensions : (3,3),
          CamsParamsNames.lower_bounds : np.array([
         [-1.0, -1.0, -1.0],
@@ -46,7 +46,7 @@ class CamsParamsValues(enum):
         [ 1.0,  1.0,  1.0]
     ])}
     C : dict[CamsParamsNames, Any] = \
-        {CamsParamsNames.name : "C",
+        {CamsParamsNames.param_name : "C",
          CamsParamsNames.expected_dimensions : (3,1),
          CamsParamsNames.lower_bounds : np.array([
         [-np.inf],
@@ -72,13 +72,13 @@ class Camera(BaseModel):
     def calibration_data_validity(self):
 
         for mat, params in zip((self.K,             self.R,             self.C),
-                               CamsParamsValues.K, CamsParamsValues.R, CamsParamsValues.C):
+                               (CamsParamsValues.K, CamsParamsValues.R, CamsParamsValues.C)):
             h, w = mat.shape
             if (h, w) != params[CamsParamsNames.expected_dimensions]:
-                raise MatrixDimensionsError(params[CamsParamsNames.name], (h, w), params[CamsParamsNames.expected_dimensions])
+                raise MatrixDimensionsError(params[CamsParamsNames.param_name], (h, w), params[CamsParamsNames.expected_dimensions])
 
             bounds = (mat >= params[CamsParamsNames.lower_bounds]) & (mat <= params[CamsParamsNames.upper_bounds])
             if not np.all(bounds):
                 bad = np.argwhere(~bounds)
-                raise MatrixValuesError(params[CamsParamsNames.name], mat, params[CamsParamsNames.lower_bounds], params[CamsParamsNames.upper_bounds], bad.tolist())
-
+                raise MatrixValuesError(params[CamsParamsNames.param_name], mat, params[CamsParamsNames.lower_bounds], params[CamsParamsNames.upper_bounds], bad.tolist())
+        return self
