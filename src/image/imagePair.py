@@ -1,6 +1,8 @@
 from pydantic import BaseModel, Field, model_validator
 
-
+"""
+Only a data holder with simple validation (similar to the Camera class). 
+"""
 class ImagePair(BaseModel):
     ref_id: int = Field(ge=0)
     target_id: int = Field(ge=0)

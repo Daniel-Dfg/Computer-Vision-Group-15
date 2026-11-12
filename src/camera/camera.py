@@ -3,8 +3,14 @@ from pydantic import model_validator, BaseModel, Field
 import numpy as np
 import enum
 from enum import StrEnum, auto
-from src.custom_exceptions.exception import MatrixDimensionsException, MatrixValuesException
+from numpy.typing import NDArray
+from src.custom_exceptions.exception import MatrixDimensionsError, MatrixValuesError
 
+"""
+A class to check and hold a given camera's parameters : if its values
+don't fall into valid bounds, an Exception is raised.
+CamsParamsNames and CamParamsValues are helpers.
+"""
 
 class CamsParamsNames(StrEnum):
     name = auto()
@@ -57,9 +63,10 @@ class CamsParamsValues(enum):
 
 class Camera(BaseModel):
     id : int = Field(ge=0)
-    K : np.ndarray[np.float64]
-    R : np.ndarray[np.float64]
-    C : np.ndarray[np.float64]
+    K : NDArray[np.float64]
+    R : NDArray[np.float64]
+    C : NDArray[np.float64]
+    distortion_coeffs : NDArray[np.float64] #TODO : add distorion coeffs parameters
 
     @model_validator(mode="after")
     def calibration_data_validity(self):
@@ -68,10 +75,10 @@ class Camera(BaseModel):
                                CamsParamsValues.K, CamsParamsValues.R, CamsParamsValues.C):
             h, w = mat.shape
             if (h, w) != params[CamsParamsNames.expected_dimensions]:
-                raise MatrixDimensionsException(params[CamsParamsNames.name], (h, w), params[CamsParamsNames.expected_dimensions])
+                raise MatrixDimensionsError(params[CamsParamsNames.name], (h, w), params[CamsParamsNames.expected_dimensions])
 
             bounds = (mat >= params[CamsParamsNames.lower_bounds]) & (mat <= params[CamsParamsNames.upper_bounds])
             if not np.all(bounds):
                 bad = np.argwhere(~bounds)
-                raise MatrixValuesException(params[CamsParamsNames.name], mat, params[CamsParamsNames.lower_bounds], params[CamsParamsNames.upper_bounds], bad.tolist())
+                raise MatrixValuesError(params[CamsParamsNames.name], mat, params[CamsParamsNames.lower_bounds], params[CamsParamsNames.upper_bounds], bad.tolist())
 
