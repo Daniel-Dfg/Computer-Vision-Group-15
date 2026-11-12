@@ -3,6 +3,235 @@ This file will most likely contain a way to validate a proposed DAISY descriptor
 as the Camera class is a "validator" for proposed K, R, C matrices.
 """
 from pydantic import BaseModel
+import numpy as np
+import numpy.typing as npt
+from scipy import ndimage
 
 class DaisyDescriptor(BaseModel):
-    ...
+    """Class representing an image pair to be 
+    """
+    R: float    # Descriptor radius
+    Q: int      # Radius quantization
+    T: int      # Angle quantization
+    H: int      # Histogram bins (number of orientation maps)
+
+    def _calculate_grid_points(self) -> npt.NDArray[np.float64]:
+        """Calculates sampling points relative to descriptor center
+        """
+        grid_points = np.zeros((self._grid_point_count, 2))
+
+        for rq in range(self.Q):
+            radius = (float(rq + 1) / self.Q) * self.R
+
+            for tq in range(self.T):
+                theta = (float(tq) / self.T) * 2*np.pi
+
+                grid_points[rq * self.T + tq + 1][0] = radius * np.sin(theta)
+                grid_points[rq * self.T + tq + 1][1] = radius * np.cos(theta)
+
+        return grid_points
+
+    def _calculate_orientation_maps(self) -> npt.NDArray[np.float64]:
+        assert(self._image is not None)
+
+        h, w = self._image.shape
+
+        orientation_maps: npt.NDArray[np.float64] = np.empty((self.H, h, w))
+
+        # Make sure our data types are signed... *cough* totally didn't make that mistake *cough*
+        signed_image = self._image.astype(np.float64)
+
+        dx = ndimage.convolve1d(signed_image, [1, 0, -1], axis=1)
+        dy = ndimage.convolve1d(signed_image, [1, 0, -1], axis=0)
+
+        for hq in range(self.H):
+            theta = (float(hq) / self.H) * 2*np.pi
+
+            g = np.cos(theta) * dx + np.sin(theta) * dy
+            g[g < 0] = 0
+
+            orientation_maps[hq] = g
+
+        return orientation_maps
+
+    def _calculate_convolved_orientations(self):
+        """Calculates all convolved orientation map layers
+        """
+        assert(self._image is not None)
+
+        # t = time.time_ns()
+
+        h, w = self._image.shape
+        descriptor_size = int(np.ceil(self.R))
+
+        # We pad the edges of the convolved orientations to account for offscreen sampling
+        # This is mostly for the batch descriptor calculations
+        convolved = np.empty((self.Q, self.H, h + descriptor_size*2, w + descriptor_size*2))
+
+        sigmas = [(float(rq + 1) / (2*self.Q)) * self.R for rq in range(self.Q)]
+
+        last_blurred = ndimage.gaussian_filter(self._orientation_maps, (0, sigmas[0], sigmas[0]))
+        convolved[0] = np.pad(last_blurred, ((0, 0), (descriptor_size, descriptor_size), (descriptor_size, descriptor_size)), constant_values=0)
+
+        for rq in range(1, self.Q):
+            sigma = np.sqrt(sigmas[rq] * sigmas[rq] - sigmas[rq-1] * sigmas[rq-1])
+            
+            last_blurred = ndimage.gaussian_filter(last_blurred, (0, sigma, sigma))
+            convolved[rq] = np.pad(last_blurred, ((0, 0), (descriptor_size, descriptor_size), (descriptor_size, descriptor_size)), constant_values=0)
+
+        # t2 = time.time_ns()
+
+        # print(f"Convolved orientations: {(t2-t)//1_000_000} ms")
+
+        return convolved
+
+    def __init__(self, R: float, Q: int, T: int, H: int):
+        super().__init__(R=R, Q=Q, T=T, H=H)
+
+        # In format (y, x)
+        self._grid_point_count = self.Q * self.T + 1
+        self._grid_points = self._calculate_grid_points()
+
+        # Initialize rotation to 0 rad
+        self.set_descriptor_rotation(0.)
+
+        # 8-bit grayscale image
+        self._image: npt.NDArray[np.uint8] | None = None
+
+    def set_descriptor_rotation(self, angle: float) -> None:
+        """Sets the orientation of the descriptor, i.e. rotates the sampling points by the given angle in radians.
+        """
+        self._oriented_grid_points = np.empty_like(self._grid_points, dtype=int)
+        
+        rotation_matrix = np.array([[np.cos(angle), -np.sin(angle)], [np.sin(angle), np.cos(angle)]])
+
+        for i in range(self._grid_point_count):
+            point = np.round(rotation_matrix @ self._grid_points[i])
+
+            self._oriented_grid_points[i] = point
+        
+    def get_descriptor_at_point(self, x: int, y: int) -> npt.NDArray[np.float64]:
+        """Calculate descriptor at a given point, at the descriptor's current orientation.
+
+        To change orientation, call `Daisy.set_descriptor_rotation(angle)` first.
+        """
+        assert(self._image is not None)
+
+        descriptor = np.zeros((self._grid_point_count, self.H))
+
+        grid_y, grid_x = self._oriented_grid_points[0] + (y, x)
+        descriptor[0] = self._convolved_orientations[0, :, grid_y, grid_x]
+
+        for rq in range(self.Q):
+            for tq in range(self.T):
+                grid_point_index = rq * self.T + tq + 1
+                grid_y, grid_x = self._oriented_grid_points[grid_point_index] + (y, x)
+
+                descriptor[grid_point_index] = self._convolved_orientations[rq, :, grid_y, grid_x]
+
+        descriptor = descriptor.flatten()
+
+        return descriptor / np.sum(descriptor)  # Normalize entire descriptor
+
+    def calculate_all_descriptors(self, angle: float):
+        """Calculate descriptors for the entire image at once, at a given angle.
+        
+        Not very useful as descriptor angle should be different for each point, but it's here just in case.
+        """
+        assert(self._image is not None)
+
+        self.set_descriptor_rotation(angle)
+
+        h, w = self._image.shape
+        descriptor_size = np.ceil(self.R)
+
+        descriptors = np.zeros((self._grid_point_count, self.H, h, w))
+
+        for rq in range(self.Q):
+            for tq in range(self.T):
+                grid_point_index = rq * self.T + tq + 1
+                y, x = self._oriented_grid_points[grid_point_index]
+
+                min_y = y + descriptor_size
+                max_y = y - descriptor_size if y != descriptor_size else None
+                min_x = x + descriptor_size
+                max_x = x - descriptor_size if x != descriptor_size else None
+
+                # H, y, x
+                shifted = self._convolved_orientations[rq, :, min_y:max_y, min_x:max_x]
+
+                # G, H, y, x
+                descriptors[grid_point_index] =  shifted / np.sum(shifted)  # normalize entire descriptor
+
+        # Axes are in reverse order, but that's easily fixed with a few axis moves
+        return descriptors
+
+    def set_image(self, image: npt.NDArray[np.uint8]) -> None:
+        """"""
+        self._image = image
+    
+        self._orientation_maps = self._calculate_orientation_maps()
+        self._convolved_orientations = self._calculate_convolved_orientations()
+
+
+
+# Testing
+
+if __name__ == "__main__":
+    import matplotlib.pyplot as plt
+    # import imageio
+    from PIL import Image
+
+    h = 4
+
+    d = DaisyDescriptor(R=8, Q=2, T=4, H=h)
+
+    im = np.array(Image.open("./src/data/rathaus/rdimage.002.ppm").convert("L"))
+    d.set_image(im)
+    desc = d.get_descriptor_at_point(100, 100)
+
+    print("grid point count:", d._grid_point_count)
+    print(desc)
+
+    # print(im)
+
+    m = d._convolved_orientations
+
+    # print(m[1])
+    
+
+    # plt.imshow(d._orientation_maps[1], cmap="gray", vmin=0, vmax=255)
+    _, axes = plt.subplots(2, h//2)
+    axes = axes.flatten()
+    for i in range(h):
+        axes[i].imshow(d._orientation_maps[i], cmap="gray", vmin=0, vmax=5)
+        axes[i].title.set_text(f"orientation map {i}")
+
+    plt.show()
+
+    # print(im)
+    
+    # import matplotlib.pyplot as plt
+
+
+    # d = Daisy(R=10, Q=10, T=6, H=1)
+
+    # d.orient_grid_points(np.pi /6)
+    # print(d._oriented_grid_points)
+
+    # # print(d._grid_points)
+    # xp = d._grid_points[:, 1]
+    # yp = d._grid_points[:, 0]
+
+    # plt.plot(xp, yp, "o")
+
+    # xp = d._oriented_grid_points[:, :, 1]
+    # yp = d._oriented_grid_points[:, :, 0]
+
+    # plt.plot(xp, yp, "s")
+
+    # ax = plt.gca()
+    # ax.set_xlim((-15, 15))
+    # ax.set_ylim((-15, 15))
+
+    # plt.show()
