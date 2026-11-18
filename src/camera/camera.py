@@ -1,10 +1,13 @@
 from typing import Any
 from pydantic import model_validator, BaseModel, Field
 import numpy as np
+import numpy.typing as npt
 import enum
 from enum import StrEnum, auto
 from numpy.typing import NDArray
 from src.custom_exceptions.exception import MatrixDimensionsError, MatrixValuesError
+
+from functools import reduce
 
 """
 A class to check and hold a given camera's parameters : if its values
@@ -45,8 +48,8 @@ class CamsParamsValues():
         [ 1.0,  1.0,  1.0],
         [ 1.0,  1.0,  1.0]
     ])}
-    C : dict[CamsParamsNames, Any] = \
-        {CamsParamsNames.param_name : "C",
+    t : dict[CamsParamsNames, Any] = \
+        {CamsParamsNames.param_name : "t",
          CamsParamsNames.expected_dimensions : (3,1),
          CamsParamsNames.lower_bounds : np.array([
         [-np.inf],
@@ -65,14 +68,16 @@ class Camera(BaseModel):
     id : int = Field(ge=0)
     K : NDArray[np.float64]
     R : NDArray[np.float64]
-    C : NDArray[np.float64]
+    t : NDArray[np.float64]
     distortion_coeffs : NDArray[np.float64] #TODO : add distorion coeffs parameters
+
+    # ---- Validation ---- #
 
     @model_validator(mode="after")
     def calibration_data_validity(self):
 
-        for mat, params in zip((self.K,             self.R,             self.C),
-                               (CamsParamsValues.K, CamsParamsValues.R, CamsParamsValues.C)):
+        for mat, params in zip((self.K,             self.R,             self.t),
+                               (CamsParamsValues.K, CamsParamsValues.R, CamsParamsValues.t)):
             h, w = mat.shape
             if (h, w) != params[CamsParamsNames.expected_dimensions]:
                 raise MatrixDimensionsError(params[CamsParamsNames.param_name], (h, w), params[CamsParamsNames.expected_dimensions])
@@ -82,3 +87,102 @@ class Camera(BaseModel):
                 bad = np.argwhere(~bounds)
                 raise MatrixValuesError(params[CamsParamsNames.param_name], mat, params[CamsParamsNames.lower_bounds], params[CamsParamsNames.upper_bounds], bad.tolist())
         return self
+
+    # ---- Calculation ---- #
+
+    def __init__(self, id: int, K: NDArray[np.float64], R: NDArray[np.float64], t: NDArray[np.float64], distortion_coeffs: NDArray[np.float64]):
+        super().__init__(id=id, K=K, R=R, t=t, distortion_coeffs=distortion_coeffs)
+
+        # Camera center in world coordinates
+        self.C = -R.T @ t
+        # Image center (in image coordinates, of course)
+        self.principal_point = K[0:2, 2]
+        self.focal_lengths = np.array([K[0, 0], K[1, 1]])
+
+    # Made these cause I thought we'd need them, in the end didn't use them.
+    # Keeping them for now just in case.
+    def _to_normalized(self, image_point: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
+        """2D image point -> Normalized point based on intrinsics
+        """
+        return (image_point - self.principal_point) / self.focal_lengths
+
+    def _to_unnormalized(self, normalized_point: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
+        """Normalized point -> 2D image point based on intrinsics
+        """
+        return self.focal_lengths * normalized_point + self.principal_point
+
+    def _radial_distortion_factor(self, normalized_point: npt.NDArray[np.float64]) -> np.float64:
+        """Calculates the radial distortion factor of a normalized 2D image point.
+
+        This value depends on the distortion coefficients k1...kn, and the distance
+        from the point to the principal point.
+        """
+        r2 = np.sum(np.square(normalized_point))
+        distortion_factor = np.float64(1.)
+
+        for k in self.distortion_coeffs:
+            distortion_factor += k * r2
+            r2 = r2 * r2
+
+        return distortion_factor
+
+    def principal_ray_direction(self) -> npt.NDArray[np.float64]:
+        """Calculates and returns the direction of the principal ray (ray from camera center to image center)
+        """
+        return self.R[3] # = R.T @ [0, 0, 1], third row of R
+        
+        # Reasoning:
+        # - K is a transform from camera to image coordinates
+        # - Therefore, the direction in camera coordinates through a point (u, v) is given by K^-1 @ [u, v, 1]
+        # - The principal ray passes through (cx, cy)
+        # - K^-1 @ [cx, cy, 1] = [0, 0, 1]
+        # - Converting to world coordinates: R.T @ [0, 0, 1] (no need for translation as this is just direction)
+    
+    def fov(self, screen_width: int, screen_height: int) -> npt.NDArray[np.float64]:
+        """Calculates the field-of-view in radians given the image dimensions
+        """
+        dims = np.array([screen_width, screen_height])
+
+        return 2 * np.arctan(dims / 2. / self.focal_lengths)
+    
+    def project_world_point(self, point: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
+        """Projects a 3D world point onto the 2D image plane
+        """
+        # To camera space
+        camera_point = self.R @ point + self.t
+        # Normalized 3D
+        normalized = camera_point / camera_point[2]
+
+        # Calculate distortion
+        radial_distortion_factor = self._radial_distortion_factor(normalized[:2])
+        tangential_distortion_factor = np.zeros_like(point)  # Unimplemented for now
+
+        # Distort
+        distorted = normalized * radial_distortion_factor + tangential_distortion_factor
+
+        # Project onto image plane
+        projected = self.K @ distorted
+
+        return projected
+
+    def projected_sphere_radius(self, center_world: npt.NDArray[np.float64], radius_world: np.float64) -> np.float64:
+        """Projects a 3D world-coordinate sphere onto the 2D image plane.
+
+        Returns a rough estimate of the projected circle's radius, calculated by scaling the radius of the
+        "visible circle" of the sphere from the camera.
+
+        Note that the true perspective projection of a sphere would be an ellipse.
+        """
+        center_distance = np.linalg.norm(center_world - self.C)
+        tangent_distance = np.sqrt(center_distance * center_distance - radius_world * radius_world)
+
+        visible_circle_radius = radius_world / center_distance * tangent_distance
+
+        # Distance from camera to visible circle radius plane
+        depth = tangent_distance * visible_circle_radius / radius_world
+
+        # TODO: maybe refine this a bit
+
+        # Using fx is arbitrary here. It leads to a rougher estimate, but it doesn't really matter
+        # since we're taking relative scales and *all* radii will be scaled by their camera's fx.
+        return visible_circle_radius / depth * self.focal_lengths[0]

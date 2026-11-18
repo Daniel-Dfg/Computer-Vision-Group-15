@@ -19,7 +19,7 @@ class CameraBuilder:
         K = np.vstack(data[0:3])
         distortion_coeffs = data[3].reshape(3, 1)
         R = np.vstack(data[4:7])
-        C = data[7].reshape(3, 1)
+        t = data[7].reshape(3, 1)
 
         self.current_id += 1
 
@@ -27,7 +27,7 @@ class CameraBuilder:
             id=self.current_id,
             K=K,
             R=R,
-            C=C,
+            t=t,
             distortion_coeffs=distortion_coeffs
         )
 
