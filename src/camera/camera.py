@@ -1,3 +1,4 @@
+from functools import cached_property
 from typing import Any
 from pydantic import model_validator, BaseModel, Field
 import numpy as np
@@ -88,18 +89,18 @@ class Camera(BaseModel):
 
     # ---- Calculation ---- #
 
-    def __init__(self, id: int, K: NDArray[np.float64], R: NDArray[np.float64], t: NDArray[np.float64], distortion_coeffs: NDArray[np.float64]):
-        super().__init__(id=id, K=K, R=R, t=t, distortion_coeffs=distortion_coeffs)
+    @cached_property
+    def C(self) -> NDArray[np.float64]:
+        return -self.R.T @ self.t
 
-        # Calculate camera center
-        self.C = -R.T @ t
-        # Image center
-        self.principal_point = K[0:2, 2]
+    @cached_property
+    def principal_point(self) -> NDArray[np.float64]:
+        return self.K[0:2, 2]
 
     def principal_ray_direction(self) -> npt.NDArray[np.float64]:
         """Calculates and returns the direction of the principal ray (ray from camera center to image center)
         """
-        return self.R[3] # = R.T @ [0, 0, 1], third row of R
+        return self.R[2] # = R.T @ [0, 0, 1], third row of R
         
         # Note that this can be verified:
         # - K is a transform from camera to image coordinates
