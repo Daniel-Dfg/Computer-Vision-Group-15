@@ -1,3 +1,4 @@
+from functools import cached_property
 from typing import Any
 from pydantic import model_validator, BaseModel, Field
 import numpy as np

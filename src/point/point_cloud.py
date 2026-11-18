@@ -5,27 +5,27 @@ from pydantic import BaseModel
 from src.custom_exceptions.exception import MalformedDataError
 
 """
-Creates a point could from a ppm.3Dpoints file.
-Rough implementation : will have to be made more robust to adapt to
-malformed data and other dataset formats.
+Creates a point could from a given set of file formats.
+Currently, the only format supported is `ppm.3Dpoints`.
 """
 class PointCloud(BaseModel):
-    points : NDArray[np.float64]
 
-    def from_ppm(self, filepath : str):
-        def to_floats(l : list):
-            return np.array([float(j) for j in l])
+    points: NDArray[np.float64]
+
+    @classmethod # use : p = PointCloud.from_ppm("file.ppm.3Dpoints")
+    def from_ppm(cls, filepath: str):
+        rows: list[list[float]] = []
         with open(filepath, "r", encoding="utf-8") as f:
+            dims, quantity = (int(i) for i in f.readline().split())
             count = 0
-            dims, quantity = [int(i) for i in f.readline().strip().split()]
-            line = f.readline()
-            while count != quantity and line:
-                split_ver = line.strip().split()
-                if len(split_ver) != dims:
-                    raise MalformedDataError(str(split_ver), "[float, float, float] (len 3)")
-                self.points += to_floats(split_ver)
+            for line in f:
                 count += 1
-        if count != quantity:
+                parts = line.split()
+                if len(parts) != dims:
+                    raise MalformedDataError(str(parts), f"[{"float " * dims}] (len {dims})")
+                rows.append([float(p) for p in parts])
+
+        if len(rows) != quantity:
             print(f"WARN : point count in {filepath} which is {quantity} doesn't match the actual number of points created, which is {count}.")
 
-
+        return cls(points=np.array(rows, dtype=np.float64).reshape(-1, dims))

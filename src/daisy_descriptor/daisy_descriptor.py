@@ -2,18 +2,17 @@
 This file will most likely contain a way to validate a proposed DAISY descriptor,
 as the Camera class is a "validator" for proposed K, R, C matrices.
 """
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 import numpy as np
 import numpy.typing as npt
 from scipy import ndimage
 
 class DaisyDescriptor(BaseModel):
-    """Class representing an image pair to be 
-    """
-    R: float    # Descriptor radius
-    Q: int      # Radius quantization
-    T: int      # Angle quantization
-    H: int      # Histogram bins (number of orientation maps)
+    
+    R: float = Field(gt=0)   # Descriptor radius
+    Q: int = Field(ge=1)     # Radius quantization
+    T: int = Field(ge=1)     # Angle quantization
+    H: int = Field(ge=1)     # Histogram bins (number of orientation maps)
 
     def _calculate_grid_points(self) -> npt.NDArray[np.float64]:
         """Calculates sampling points relative to descriptor center
