@@ -3,21 +3,21 @@ import numpy.typing as npt
 
 from typing import Any, TypeVar
 
-T = TypeVar("T", bound=np.generic[Any])
+# T = TypeVar("T", bound=np.generic[Any])
 
-def normalize(v: npt.NDArray[T]) -> npt.NDArray[T]:
+def normalize(v: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
     """Normalizes the given vector to unit length
     """
     return v / np.linalg.norm(v)
 
-def angle_between(v1: npt.NDArray, v2: npt.NDArray) -> np.float64:
+def angle_between(v1: npt.NDArray[np.float64], v2: npt.NDArray[np.float64]) -> np.float64:
     """Returns the angle in radians between two vectors
     """
     cosine = np.dot(v1, v2) / np.linalg.norm(v1) / np.linalg.norm(v2)
 
     return np.arccos(np.clip(cosine, -1., 1.))
 
-def angle_between_vectorized(target: npt.NDArray, others: npt.NDArray) -> npt.NDArray[np.float64]:
+def angle_between_vectorized(target: npt.NDArray[np.float64], others: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
     """Returns the angle in radians between two vectors
     """
     norms = np.linalg.norm(others, axis=1)

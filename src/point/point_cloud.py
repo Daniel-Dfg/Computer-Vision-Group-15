@@ -2,15 +2,17 @@ import numpy as np
 from numpy.typing import NDArray
 from pydantic import BaseModel
 
-from src.custom_exceptions.exception import MalformedDataError
+from custom_exceptions.exception import MalformedDataError
 
 """
 Creates a point could from a given set of file formats.
 Currently, the only format supported is `ppm.3Dpoints`.
 """
 class PointCloud(BaseModel):
-
     points: NDArray[np.float64]
+
+    class Config:
+        arbitrary_types_allowed = True
 
     @classmethod # use : p = PointCloud.from_ppm("file.ppm.3Dpoints")
     def from_ppm(cls, filepath: str):

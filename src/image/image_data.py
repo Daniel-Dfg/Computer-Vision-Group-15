@@ -1,4 +1,3 @@
-from camera.camera_builder import CameraBuilder
 from camera.camera import Camera
 
 from point.point_cloud import PointCloud
@@ -19,7 +18,7 @@ class ImageData(BaseModel):
 
     _image: npt.NDArray[np.uint8] | None
 
-    def __init__(self, path: str, camera: Camera, calibration_points: PointCloud | None):
+    def __init__(self, path: str, camera: Camera, calibration_points: PointCloud | None = None):
         super().__init__(path=path, camera=camera, calibration_points=calibration_points, _image=None)
 
     def camera_center(self) -> npt.NDArray[np.float64]:

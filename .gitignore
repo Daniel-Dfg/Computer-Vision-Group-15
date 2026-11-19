@@ -161,3 +161,6 @@ cython_debug/
 *.iml
 *.xml
 /.vscode
+
+# Other datasets
+rathaus

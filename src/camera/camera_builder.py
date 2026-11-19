@@ -1,6 +1,7 @@
 from pydantic import BaseModel
 import numpy as np
-from src.camera.camera import Camera
+
+from camera.camera import Camera
 
 """
 Used to build Camera instances from "raw" data.
