@@ -17,14 +17,14 @@ def angle_between(v1: npt.NDArray[np.float64], v2: npt.NDArray[np.float64]) -> n
 
     return np.arccos(np.clip(cosine, -1., 1.))
 
-def angle_between_vectorized(target: npt.NDArray[np.float64], others: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
-    """Returns the angle in radians between two vectors
+def angle_between_vectorized(v1: npt.NDArray[np.float64], v2: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
+    """Returns the angle in radians between two sets of vectors
     """
-    norms = np.linalg.norm(others, axis=1)
-    target_norm = np.linalg.norm(target)
+    v1_norm = np.linalg.norm(v1, axis=1)
+    v2_norm = np.linalg.norm(v2, axis=1)
 
-    dots = others @ target
+    dots = np.sum(v1 * v2, axis=1)
 
-    cosines = dots / norms / target_norm
+    cosines = dots / v1_norm / v2_norm
 
     return np.arccos(np.clip(cosines, -1., 1.))

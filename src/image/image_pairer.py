@@ -20,6 +20,9 @@ class ImagePairer(BaseModel):
     # Depth range of the dataset
     MIN_DEPTH: float = 0.5
     MAX_DEPTH: float = 25.
+    # Image size
+    SCREEN_WIDTH: int
+    SCREEN_HEIGHT: int
 
     def is_valid_pair(self, pair : ImagePair) -> bool:
         ...
@@ -30,21 +33,48 @@ class ImagePairer(BaseModel):
         baseline_angle: np.float64
 
         if cam_ref.calibration_points is not None and cam_target.calibration_points is not None:
-            average_angles = []
+            ref_points = cam_ref.camera.camera_points_to_world_space(cam_ref.calibration_points.points)
+            target_points = cam_target.camera.camera_points_to_world_space(cam_target.calibration_points.points)
+
+            calib_points = np.concat((ref_points, target_points))
+
+            ref_visible = cam_ref.camera.get_visible_points(calib_points, self.SCREEN_WIDTH, self.SCREEN_HEIGHT)
+            target_visible = cam_target.camera.get_visible_points(calib_points, self.SCREEN_WIDTH, self.SCREEN_HEIGHT)
+
+            total_visible = np.logical_and(ref_visible, target_visible)
+            visible_points = calib_points[total_visible]
+
+            to_ref = cam_ref.camera_center().T - visible_points
+            to_target = cam_target.camera_center().T - visible_points
+
+            # print(to_ref)
+
+            angles = angle_between_vectorized(to_ref, to_target)
+
+
             
-            for cam in cam_ref, cam_target:
-                # z_ray = np.array([0., 0., 1.])
-                rays_to_points = cam.calibration_points.points - cam.camera_center().T # type: ignore
+            # for cam in cam_ref, cam_target:
+            #     is_visible = cam.camera.get_visible_points(calib_points, self.SCREEN_WIDTH, self.SCREEN_HEIGHT) # type: ignore
+            #     points = cam.calibration_points.points[is_visible] # type: ignore
+            #     # points = cam.calibration_points.points # type: ignore
 
-                print(rays_to_points.shape)
+            #     # z_ray = np.array([0., 0., 1.])
+            #     rays_to_points = points - cam.camera_center().T
 
-                angles = angle_between_vectorized(cam.camera.principal_ray_direction(), rays_to_points)
+            #     # print(rays_to_points.shape)
 
-                average_angles.append(np.sum(angles) / angles.size)
+            #     angles = angle_between_vectorized(cam.camera.principal_ray_direction(), rays_to_points)
+            #     # angles = angle_between_vectorized(z_ray, cam.calibration_points.points) # type: ignore
 
-            print(average_angles)
+            #     # print(angles)
 
-            baseline_angle = abs(average_angles[0] - average_angles[1])
+            #     average_angles.append(angles)
+
+            # print(average_angles)
+
+            # print(angles)
+
+            baseline_angle = np.sum(angles) / angles.size
         else:
             ref_direction = cam_ref.camera.principal_ray_direction()
             target_direction = cam_target.camera.principal_ray_direction()
@@ -80,7 +110,7 @@ class ImagePairer(BaseModel):
                 [0., -offset, mean_depth], [0., offset, mean_depth],
             ])
 
-            print(spheres)
+            # print(spheres)
 
             ref_radii = cam_ref.camera.project_spheres_at_points(spheres, radius)
             target_radii = cam_target.camera.project_spheres_at_points(spheres, radius)

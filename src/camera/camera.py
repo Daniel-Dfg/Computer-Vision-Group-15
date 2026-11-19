@@ -129,14 +129,14 @@ class Camera(BaseModel):
         """
         return self.focal_lengths * normalized_point + self.principal_point
 
-    def _radial_distortion_factor(self, normalized_point: npt.NDArray[np.float64]) -> np.float64:
-        """Calculates the radial distortion factor of a normalized 2D image point.
+    def _radial_distortion_factor(self, normalized_point: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
+        """Calculates the radial distortion factor of a set of normalized 2D image points.
 
         This value depends on the distortion coefficients k1...kn, and the distance
         from the point to the principal point.
         """
-        r2 = np.sum(np.square(normalized_point))
-        distortion_factor = np.float64(1.)
+        r2 = np.sum(np.square(normalized_point), axis=1)
+        distortion_factor = np.ones_like(r2)
 
         for k in self.distortion_coeffs:
             distortion_factor += k * r2
@@ -163,64 +163,51 @@ class Camera(BaseModel):
 
         return 2 * np.arctan(dims / 2. / self.focal_lengths)
 
-    def is_point_visible(self, point: npt.NDArray[np.float64], screen_width: int, screen_height: int) -> bool:
-        """Returns true if given 3D world point is visible from the camera
-        """
-        projection = self.project_world_point(point)
-        # print(projection)
+    def project_camera_points(self, camera_points: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
+        normalized = camera_points / camera_points[:, 2:]
+        # print("normalized", normalized)
 
-        return bool(np.all(projection >= 0) and np.all(projection <= (screen_width, screen_height)))
-    
-    def project_world_point(self, point: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
-        """Projects a 3D world point onto the 2D image plane
-        """
-        # To camera space
-        # camera_point = (self.R @ point + self.t.T).T
-        camera_point = np.array([point]).T
-        # print(camera_point)
-        # Normalized 3D
-        normalized = camera_point / camera_point[2]
+        radial_distortion_factor = self._radial_distortion_factor(normalized)[:, np.newaxis]
+        tangential_distortion_factor = np.zeros_like(radial_distortion_factor)  # Unimplemented for now
 
-        # Calculate distortion
-        radial_distortion_factor = self._radial_distortion_factor(normalized[:2])
-        tangential_distortion_factor = np.zeros_like(point)  # Unimplemented for now
+        # print(radial_distortion_factor)
+        distorted = normalized * radial_distortion_factor + tangential_distortion_factor
 
-        
+        # print("distorted", distorted)
 
-        # Distort
-        distorted = normalized * radial_distortion_factor + np.array([tangential_distortion_factor]).T
+        projected = (self.K @ distorted.T).T
 
-        # print(camera_point)
-
-        # Project onto image plane
-        projected = self.K @ distorted
-
-        # projected = self.K @ camera_point
-        # print(projected)
+        # print("batch:", projected)
 
         # rvec, _ = cv2.Rodrigues(self.R)
-
+        
         # dist = np.array([self.distortion_coeffs[0, 0], self.distortion_coeffs[1, 0], 0., 0., self.distortion_coeffs[2, 0]])
 
-        # pts, _ = cv2.projectPoints(point, rvec, self.t, self.K, dist)
+        # pts, _ = cv2.projectPoints(points, rvec, self.t, self.K, dist)
 
-
-        # a = self.K @ camera_point
-        # a = a / a[2]
         # print("opencv:", pts)
-        # print("res:", projected[:2])
-        # print("dist:", a[:2])
 
-        return projected[:2]
+        return projected
+        # return projected * (-1., -1., 0.)
 
-    # def project_world_points(self, points: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
-    #     """
-    #     """
-    #     camera_points = 
+    def project_world_points(self, points: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
+        """Projects a set of 3D world points onto the 2D image plane
+        """
+        camera_points = (self.R @ points.T + self.t).T
 
-    def get_visible_points(self, points: npt.NDArray[np.float64]):
+        print(camera_points)
+
+        return self.project_camera_points(camera_points)
+
+    def get_visible_points(self, points: npt.NDArray[np.float64], screen_width: int, screen_height: int):
         """"""
 
+        camera_points = (self.R @ points.T + self.t).T
+        in_front_of_camera = camera_points[:, 2] > 0
+
+        projections = self.project_camera_points(camera_points)
+
+        return np.all(np.logical_and(in_front_of_camera[:, np.newaxis], projections >= 0, projections <= (screen_width, screen_height, 1)), axis=1)
 
     def projected_sphere_radius(self, center_world: npt.NDArray[np.float64], radius_world: np.float64) -> np.float64:
         """Projects a 3D world-coordinate sphere onto the 2D image plane.
@@ -244,13 +231,30 @@ class Camera(BaseModel):
         # since we're taking relative scales and *all* radii will be scaled by their camera's fx.
         return visible_circle_radius / depth * self.focal_lengths[0]
 
+    def world_points_to_camera_space(self, world_points: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
+        return (self.R @ world_points.T + self.t).T
+
+    def camera_points_to_world_space(self, camera_points: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
+        return (self.R.T @ (camera_points - self.t.T).T).T
+
     def project_spheres_at_points(self, world_points: npt.NDArray[np.float64], radius_world: np.float64):
         """Vectorized version of the above method.
         """
-        # world_points = (self.R.T @ (world_points - self.t.T).T).T
+        camera_points = self.world_points_to_camera_space(world_points)
+
+        # print(world_points)
 
         # tw = (self.R.T @ (world_points - self.t.T).T).T
-        # print(tw)
+        # print(self.t.T)
+        # print("orig", world_points - self.t.T)
+
+        # tw = (self.R.T @ (world_points - self.t.T).T).T
+        # print("trans", tw)
+
+        # print(self.R @ tw.T)
+
+        # back = (self.R @ tw.T + self.t).T
+        # print("back", back)
 
         # p = world_points[0]
         # print("orig", p)
@@ -261,7 +265,7 @@ class Camera(BaseModel):
         # back = self.R @ trans + self.t
         # print("back", back)
 
-        center_distances = np.linalg.norm(world_points - self.C.T, axis=1)
+        center_distances = np.linalg.norm(camera_points, axis=1)
         tangent_distances = np.sqrt(center_distances * center_distances - radius_world * radius_world)
 
         # visible_circle_radii = radius_world / center_distances * tangent_distances
@@ -272,3 +276,4 @@ class Camera(BaseModel):
         # depths = tangent_distances * tangent_distances / center_distances
 
         return radius_world / tangent_distances * self.focal_lengths[0]
+    
