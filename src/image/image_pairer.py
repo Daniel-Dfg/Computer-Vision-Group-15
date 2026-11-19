@@ -27,22 +27,29 @@ class ImagePairer(BaseModel):
     def is_valid_pair(self, pair : ImagePair) -> bool:
         ...
 
+    def _get_common_visible_calibration_points(self, cam_ref: ImageData, cam_target: ImageData) -> npt.NDArray[np.float64]:
+        if cam_ref.calibration_points is None or cam_target.calibration_points is None:
+            raise ValueError("Tried to get common visible calibration points from image with none")
+
+        ref_points = cam_ref.camera.camera_points_to_world_space(cam_ref.calibration_points.points)
+        target_points = cam_target.camera.camera_points_to_world_space(cam_target.calibration_points.points)
+
+        calib_points = np.concat((ref_points, target_points))
+
+        ref_visible = cam_ref.camera.get_visible_points(calib_points, self.SCREEN_WIDTH, self.SCREEN_HEIGHT)
+        target_visible = cam_target.camera.get_visible_points(calib_points, self.SCREEN_WIDTH, self.SCREEN_HEIGHT)
+
+        total_visible = np.logical_and(ref_visible, target_visible)
+        
+        return calib_points[total_visible]
+
     def compute_baseline_angle(self, cam_ref: ImageData, cam_target: ImageData) -> float:
         """Calculates and returns the baseline angle between two images in degrees
         """
         baseline_angle: np.float64
 
         if cam_ref.calibration_points is not None and cam_target.calibration_points is not None:
-            ref_points = cam_ref.camera.camera_points_to_world_space(cam_ref.calibration_points.points)
-            target_points = cam_target.camera.camera_points_to_world_space(cam_target.calibration_points.points)
-
-            calib_points = np.concat((ref_points, target_points))
-
-            ref_visible = cam_ref.camera.get_visible_points(calib_points, self.SCREEN_WIDTH, self.SCREEN_HEIGHT)
-            target_visible = cam_target.camera.get_visible_points(calib_points, self.SCREEN_WIDTH, self.SCREEN_HEIGHT)
-
-            total_visible = np.logical_and(ref_visible, target_visible)
-            visible_points = calib_points[total_visible]
+            visible_points = self._get_common_visible_calibration_points(cam_ref, cam_target)
 
             to_ref = cam_ref.camera_center().T - visible_points
             to_target = cam_target.camera_center().T - visible_points
@@ -96,9 +103,11 @@ class ImagePairer(BaseModel):
         radius = np.float64((max_depth - min_depth) / 10.)  # Arbitrary, can be changed later
 
         if cam_ref.calibration_points is not None and cam_target.calibration_points is not None:
+            visible_points = self._get_common_visible_calibration_points(cam_ref, cam_target)
+
             # Project spheres at calibration points
-            ref_radii = cam_ref.camera.project_spheres_at_points(cam_ref.calibration_points.points, radius)
-            target_radii = cam_target.camera.project_spheres_at_points(cam_target.calibration_points.points, radius)
+            ref_radii = cam_ref.camera.project_spheres_at_points(visible_points, radius)
+            target_radii = cam_target.camera.project_spheres_at_points(visible_points, radius)
         else:
             # Project spheres at depth center (i.e. center = [x, y, mean_depth], varying x and y)
             mean_depth = (min_depth + max_depth) / 2.
