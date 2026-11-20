@@ -147,7 +147,7 @@ class Camera(BaseModel):
     def principal_ray_direction(self) -> npt.NDArray[np.float64]:
         """Calculates and returns the direction of the principal ray (ray from camera center to image center)
         """
-        return self.R[2] # = R.T @ [0, 0, 1], third row of R
+        return self.R[2, :] # = R.T @ [0, 0, 1], third row of R
         
         # Reasoning:
         # - K is a transform from camera to image coordinates
@@ -265,7 +265,9 @@ class Camera(BaseModel):
         # back = self.R @ trans + self.t
         # print("back", back)
 
+
         center_distances = np.linalg.norm(camera_points, axis=1)
+        # print(radius_world)
         tangent_distances = np.sqrt(center_distances * center_distances - radius_world * radius_world)
 
         # visible_circle_radii = radius_world / center_distances * tangent_distances

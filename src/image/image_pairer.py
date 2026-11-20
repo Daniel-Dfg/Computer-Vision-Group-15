@@ -5,7 +5,7 @@ from image.image_data import ImageData
 from camera.camera import Camera
 from image.image_pair import ImagePair
 
-from util.geometry import angle_between, angle_between_vectorized
+from util.geometry import angle_between, angle_between_vectorized, normalize
 
 import numpy as np
 import numpy.typing as npt
@@ -27,7 +27,22 @@ class ImagePairer(BaseModel):
     def is_valid_pair(self, pair : ImagePair) -> bool:
         ...
 
+    # ---- Helpers ---- #
+
+    def _get_common_visible_points(self, cam1: Camera, cam2: Camera, points: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
+            """Filters the given set of 3D world points, keeping only those that are visible
+            from both given cameras
+            """
+            cam1_visible = cam1.get_visible_points(points, self.SCREEN_WIDTH, self.SCREEN_HEIGHT)
+            cam2_visible = cam2.get_visible_points(points, self.SCREEN_WIDTH, self.SCREEN_HEIGHT)
+
+            print(np.logical_and(cam1_visible, cam2_visible))
+
+            return points[np.logical_and(cam1_visible, cam2_visible)]
+
     def _get_common_visible_calibration_points(self, cam_ref: ImageData, cam_target: ImageData) -> npt.NDArray[np.float64]:
+        """Gets all calibration points of both images that are visible from both associated cameras
+        """
         if cam_ref.calibration_points is None or cam_target.calibration_points is None:
             raise ValueError("Tried to get common visible calibration points from image with none")
 
@@ -36,12 +51,9 @@ class ImagePairer(BaseModel):
 
         calib_points = np.concat((ref_points, target_points))
 
-        ref_visible = cam_ref.camera.get_visible_points(calib_points, self.SCREEN_WIDTH, self.SCREEN_HEIGHT)
-        target_visible = cam_target.camera.get_visible_points(calib_points, self.SCREEN_WIDTH, self.SCREEN_HEIGHT)
+        return self._get_common_visible_points(cam_ref.camera, cam_target.camera, calib_points)
 
-        total_visible = np.logical_and(ref_visible, target_visible)
-        
-        return calib_points[total_visible]
+    # ---- Pairing ---- #
 
     def compute_baseline_angle(self, cam_ref: ImageData, cam_target: ImageData) -> float:
         """Calculates and returns the baseline angle between two images in degrees
@@ -54,41 +66,16 @@ class ImagePairer(BaseModel):
             to_ref = cam_ref.camera_center().T - visible_points
             to_target = cam_target.camera_center().T - visible_points
 
-            # print(to_ref)
-
+            # Get all angles formed by ref_center->calib_point->target_center
             angles = angle_between_vectorized(to_ref, to_target)
 
-
-            
-            # for cam in cam_ref, cam_target:
-            #     is_visible = cam.camera.get_visible_points(calib_points, self.SCREEN_WIDTH, self.SCREEN_HEIGHT) # type: ignore
-            #     points = cam.calibration_points.points[is_visible] # type: ignore
-            #     # points = cam.calibration_points.points # type: ignore
-
-            #     # z_ray = np.array([0., 0., 1.])
-            #     rays_to_points = points - cam.camera_center().T
-
-            #     # print(rays_to_points.shape)
-
-            #     angles = angle_between_vectorized(cam.camera.principal_ray_direction(), rays_to_points)
-            #     # angles = angle_between_vectorized(z_ray, cam.calibration_points.points) # type: ignore
-
-            #     # print(angles)
-
-            #     average_angles.append(angles)
-
-            # print(average_angles)
-
-            # print(angles)
-
+            # Average them out
             baseline_angle = np.sum(angles) / angles.size
         else:
             ref_direction = cam_ref.camera.principal_ray_direction()
             target_direction = cam_target.camera.principal_ray_direction()
 
             baseline_angle = angle_between(ref_direction, target_direction)
-
-            print(ref_direction, target_direction)
 
         return np.rad2deg(baseline_angle)
 
@@ -110,19 +97,44 @@ class ImagePairer(BaseModel):
             target_radii = cam_target.camera.project_spheres_at_points(visible_points, radius)
         else:
             # Project spheres at depth center (i.e. center = [x, y, mean_depth], varying x and y)
+            # Place spheres in front of first camera, then make sure second camera can see them
             mean_depth = (min_depth + max_depth) / 2.
             offset = radius * 2.
 
-            spheres = np.array([
-                [0., 0., mean_depth],
-                [-offset, 0., mean_depth], [offset, 0., mean_depth],
-                [0., -offset, mean_depth], [0., offset, mean_depth],
+            # ref_space_spheres = np.array([
+            #     [0., 0., mean_depth],
+            #     [-offset, 0., mean_depth], [offset, 0., mean_depth],
+            #     [0., -offset, mean_depth], [0., offset, mean_depth],
+            # ])
+
+            mid1 = ((cam_ref.camera_center() + cam_target.camera_center()) / 2.).flatten()
+            mid2 = mid1 + (cam_ref.camera.principal_ray_direction() + cam_target.camera.principal_ray_direction()) / 2.
+
+            mid_sphere = mid1 + normalize(mid2 - mid1) * mean_depth
+
+            # print(mid_ray)
+
+            world_spheres = np.array([
+                mid_sphere,
+                mid_sphere + (-offset, 0., 0.), mid_sphere + (offset, 0., 0.),
+                mid_sphere + (0., -offset, 0.), mid_sphere + (0., offset, 0.)
             ])
 
-            # print(spheres)
+            # world_spheres = cam_ref.camera.camera_points_to_world_space(ref_space_spheres)
+            # print(cam_target.camera.principal_ray_direction())
+            visible_spheres = self._get_common_visible_points(cam_ref.camera, cam_target.camera, world_spheres)
 
-            ref_radii = cam_ref.camera.project_spheres_at_points(spheres, radius)
-            target_radii = cam_target.camera.project_spheres_at_points(spheres, radius)
+            if len(visible_spheres) == 0:
+                # idk what to call this error, so
+                raise RuntimeError("Error in scale ratio sphere placement")
+                # return -1.
+
+            # print(cam_ref.camera.get_visible_points(world_spheres, self.SCREEN_WIDTH, self.SCREEN_HEIGHT))
+            # print(world_spheres)
+            # print(cam_ref.camera.get_visible_points(world_spheres, self.SCREEN_WIDTH, self.SCREEN_HEIGHT))
+
+            ref_radii = cam_ref.camera.project_spheres_at_points(visible_spheres, radius)
+            target_radii = cam_target.camera.project_spheres_at_points(visible_spheres, radius)
 
         ref_avg_radius = np.sum(ref_radii) / ref_radii.size
         target_avg_radius = np.sum(target_radii) / target_radii.size
@@ -139,19 +151,32 @@ class ImagePairer(BaseModel):
 
     def pair(self, images: list[ImageData]) -> list[ImagePair]:
         pairs: list[ImagePair] = []
+        paired_flags = [-1 for _ in range(len(images))]
 
         for i, im in enumerate(images):
+            # if paired_flags[i] > -1: continue
+
             best_image = -1
 
             best_angle = 0.
             best_scale = -1.
             min_scale_distance = float("inf")
 
-            for j in range(i+1, len(images)):
+            print(f"Pairing image {i}")
+
+            for j in range(len(images)):
+                if i == j: continue
+                print(f"Try: image {j}")
+                
                 baseline_angle = self.compute_baseline_angle(im, images[j])
+                print("Baseline:", baseline_angle)
                 scale_ratio = self.compute_scale_ratio(im, images[j], self.MIN_DEPTH, self.MAX_DEPTH)
+
+                # print("Baseline angle:", baseline_angle)
+                # print("Scale ratio:", scale_ratio)
                 
                 if self._is_valid(baseline_angle, scale_ratio):
+                # if True:
                     scale_distance = abs(1. - scale_ratio)
 
                     if scale_distance < min_scale_distance:
@@ -161,7 +186,10 @@ class ImagePairer(BaseModel):
                         best_scale = scale_ratio
                         min_scale_distance = scale_distance
                     
-            if best_image == -1: raise RuntimeError("Could not match camera")
+            # if best_image == -1: raise RuntimeError("Could not match image")
+            if best_image == -1: 
+                print(f"Unpaired: {i}")
+                continue
 
             pairs.append(ImagePair(
                 ref_id=i,
@@ -169,5 +197,10 @@ class ImagePairer(BaseModel):
                 baseline_angle_deg=best_angle,
                 scale_ratio=best_scale
             ))
+
+            paired_flags[i] = best_image
+            # paired_flags[best_image] = i
+
+            print(paired_flags)
 
         return pairs
