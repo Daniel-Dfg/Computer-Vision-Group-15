@@ -31,9 +31,13 @@ def plot_ray(origin: npt.NDArray[np.float64], direction: npt.NDArray[np.float64]
     ax.plot(_dir[:, 0], _dir[:, 1], _dir[:, 2], **params)
     ax.scatter(_dir[0, 0], _dir[0, 1], _dir[0, 2], **params)
 
-def plot_camera(camera: Camera, ray_size: float, ax: Axes3D, **params):
-    plot_ray(camera.C.flatten(), camera.principal_ray_direction(), ray_size, ax, **params)
-    # plot_ray(camera.C.flatten(), camera.principal_ray_direction(), ray_size, ax, **params)
+def plot_camera(camera: Camera, id: int, ray_size: float, ax: Axes3D, **params):
+    center = camera.C.flatten()
+    # center = camera.t.flatten()
+    plot_ray(center, camera.principal_ray_direction(), ray_size, ax, **params)
+    # plot_ray(center, camera.R[:, 2], ray_size, ax, **params)
+
+    ax.text(center[0], center[1], center[2], f"Camera {id}")
 
 def plot_common_visible_points(cam1: Camera, cam2: Camera, points: npt.NDArray[np.float64], ds: DatasetInfo, ax: Axes3D, **params):
     p1 = cam1.get_visible_points(points, ds.image_width, ds.image_height)
@@ -42,6 +46,12 @@ def plot_common_visible_points(cam1: Camera, cam2: Camera, points: npt.NDArray[n
     vis = np.logical_and(p1, p2)
 
     print(vis)
+
+    plot_points(points[vis], ax, color="green", **params)
+    plot_points(points[np.logical_not(vis)], ax, color="red", **params)
+
+def plot_visible_points(cam: Camera, points: npt.NDArray[np.float64], ds: DatasetInfo, ax: Axes3D, **params):
+    vis = cam.get_visible_points(points, ds.image_width, ds.image_height)
 
     plot_points(points[vis], ax, color="green", **params)
     plot_points(points[np.logical_not(vis)], ax, color="red", **params)

@@ -28,7 +28,8 @@ class CameraBuilder:
             K=K,
             R=R,
             t=t,
-            distortion_coeffs=distortion_coeffs
+            distortion_coeffs=distortion_coeffs,
+            ext_format=Camera.ExtFormat.CAM_TO_WORLD
         )
 
 

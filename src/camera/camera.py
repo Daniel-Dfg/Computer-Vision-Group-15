@@ -3,7 +3,7 @@ from typing import Any
 from pydantic import model_validator, BaseModel, Field
 import numpy as np
 import numpy.typing as npt
-from enum import StrEnum, auto
+from enum import StrEnum, IntEnum, auto
 from numpy.typing import NDArray
 from custom_exceptions.exception import MatrixDimensionsError, MatrixValuesError
 
@@ -65,8 +65,6 @@ class CamsParamsValues():
         [ np.inf]
     ])}
 
-
-
 class Camera(BaseModel):
     id : int = Field(ge=0)
     K : NDArray[np.float64]
@@ -100,12 +98,21 @@ class Camera(BaseModel):
 
     # ---- Calculation ---- #
 
-    def __init__(self, id: int, K: NDArray[np.float64], R: NDArray[np.float64], t: NDArray[np.float64], distortion_coeffs: NDArray[np.float64]):
+    class ExtFormat(IntEnum):
+        CAM_TO_WORLD = auto()
+        WORLD_TO_CAM = auto()
+
+    def __init__(self, id: int, K: NDArray[np.float64], R: NDArray[np.float64], t: NDArray[np.float64], distortion_coeffs: NDArray[np.float64], ext_format: ExtFormat):
+        c2w = ext_format == self.ExtFormat.CAM_TO_WORLD
+        w2c_C = (-R.T @ t)  # The camera center if the data is WORLD_TO_CAM (this is t if the data is CAM_TO_WORLD)
+
         super().__init__(
-            id=id, K=K, R=R, t=t, distortion_coeffs=distortion_coeffs,
+            id = id, 
+            K = K, R = (R.T if c2w else R), t = (w2c_C if c2w else t), 
+            distortion_coeffs = distortion_coeffs,
 
             # Camera center in world coordinates
-            C = -R.T @ t,
+            C = (t if c2w else w2c_C),
             # Image center (in image coordinates, of course)
             principal_point = K[0:2, 2],
             focal_lengths = np.array([K[0, 0], K[1, 1]])
@@ -177,15 +184,7 @@ class Camera(BaseModel):
 
         projected = (self.K @ distorted.T).T
 
-        # print("batch:", projected)
-
-        # rvec, _ = cv2.Rodrigues(self.R)
         
-        # dist = np.array([self.distortion_coeffs[0, 0], self.distortion_coeffs[1, 0], 0., 0., self.distortion_coeffs[2, 0]])
-
-        # pts, _ = cv2.projectPoints(points, rvec, self.t, self.K, dist)
-
-        # print("opencv:", pts)
 
         return projected
         # return projected * (-1., -1., 0.)
@@ -195,7 +194,7 @@ class Camera(BaseModel):
         """
         camera_points = (self.R @ points.T + self.t).T
 
-        print(camera_points)
+        # print(camera_points)
 
         return self.project_camera_points(camera_points)
 
@@ -205,7 +204,19 @@ class Camera(BaseModel):
         camera_points = (self.R @ points.T + self.t).T
         in_front_of_camera = camera_points[:, 2] > 0
 
+        # print("cam:", camera_points)
+
         projections = self.project_camera_points(camera_points)
+
+        # print("batch:", projections)
+        
+        # rvec, _ = cv2.Rodrigues(self.R)
+        
+        # dist = np.array([self.distortion_coeffs[0, 0], self.distortion_coeffs[1, 0], 0., 0., self.distortion_coeffs[2, 0]])
+
+        # pts, _ = cv2.projectPoints(points, rvec, self.t, self.K, dist)
+
+        # print("opencv:", pts)
 
         return np.all(np.logical_and(in_front_of_camera[:, np.newaxis], projections >= 0, projections <= (screen_width, screen_height, 1)), axis=1)
 

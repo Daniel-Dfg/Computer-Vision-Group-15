@@ -30,15 +30,13 @@ class ImagePairer(BaseModel):
     # ---- Helpers ---- #
 
     def _get_common_visible_points(self, cam1: Camera, cam2: Camera, points: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
-            """Filters the given set of 3D world points, keeping only those that are visible
-            from both given cameras
-            """
-            cam1_visible = cam1.get_visible_points(points, self.SCREEN_WIDTH, self.SCREEN_HEIGHT)
-            cam2_visible = cam2.get_visible_points(points, self.SCREEN_WIDTH, self.SCREEN_HEIGHT)
+        """Filters the given set of 3D world points, keeping only those that are visible
+        from both given cameras
+        """
+        cam1_visible = cam1.get_visible_points(points, self.SCREEN_WIDTH, self.SCREEN_HEIGHT)
+        cam2_visible = cam2.get_visible_points(points, self.SCREEN_WIDTH, self.SCREEN_HEIGHT)
 
-            print(np.logical_and(cam1_visible, cam2_visible))
-
-            return points[np.logical_and(cam1_visible, cam2_visible)]
+        return points[np.logical_and(cam1_visible, cam2_visible)]
 
     def _get_common_visible_calibration_points(self, cam_ref: ImageData, cam_target: ImageData) -> npt.NDArray[np.float64]:
         """Gets all calibration points of both images that are visible from both associated cameras
@@ -46,10 +44,11 @@ class ImagePairer(BaseModel):
         if cam_ref.calibration_points is None or cam_target.calibration_points is None:
             raise ValueError("Tried to get common visible calibration points from image with none")
 
-        ref_points = cam_ref.camera.camera_points_to_world_space(cam_ref.calibration_points.points)
-        target_points = cam_target.camera.camera_points_to_world_space(cam_target.calibration_points.points)
+        # ref_points = cam_ref.camera.camera_points_to_world_space(cam_ref.calibration_points.points)
+        # target_points = cam_target.camera.camera_points_to_world_space(cam_target.calibration_points.points)
 
-        calib_points = np.concat((ref_points, target_points))
+        # calib_points = np.concat((ref_points, target_points))
+        calib_points = np.concat((cam_ref.calibration_points.points, cam_target.calibration_points.points))
 
         return self._get_common_visible_points(cam_ref.camera, cam_target.camera, calib_points)
 
@@ -154,8 +153,6 @@ class ImagePairer(BaseModel):
         paired_flags = [-1 for _ in range(len(images))]
 
         for i, im in enumerate(images):
-            # if paired_flags[i] > -1: continue
-
             best_image = -1
 
             best_angle = 0.
@@ -166,17 +163,16 @@ class ImagePairer(BaseModel):
 
             for j in range(len(images)):
                 if i == j: continue
+
                 print(f"Try: image {j}")
                 
                 baseline_angle = self.compute_baseline_angle(im, images[j])
-                print("Baseline:", baseline_angle)
                 scale_ratio = self.compute_scale_ratio(im, images[j], self.MIN_DEPTH, self.MAX_DEPTH)
 
                 # print("Baseline angle:", baseline_angle)
                 # print("Scale ratio:", scale_ratio)
                 
                 if self._is_valid(baseline_angle, scale_ratio):
-                # if True:
                     scale_distance = abs(1. - scale_ratio)
 
                     if scale_distance < min_scale_distance:
@@ -186,20 +182,19 @@ class ImagePairer(BaseModel):
                         best_scale = scale_ratio
                         min_scale_distance = scale_distance
                     
-            # if best_image == -1: raise RuntimeError("Could not match image")
-            if best_image == -1: 
+            if best_image > -1:
+                # Avoid duplicate pairs
+                if paired_flags[best_image] != i:
+                    pairs.append(ImagePair(
+                        ref_id=i,
+                        target_id=best_image,
+                        baseline_angle_deg=best_angle,
+                        scale_ratio=best_scale
+                    ))
+
+                paired_flags[i] = best_image
+            else:
                 print(f"Unpaired: {i}")
-                continue
-
-            pairs.append(ImagePair(
-                ref_id=i,
-                target_id=best_image,
-                baseline_angle_deg=best_angle,
-                scale_ratio=best_scale
-            ))
-
-            paired_flags[i] = best_image
-            # paired_flags[best_image] = i
 
             print(paired_flags)
 

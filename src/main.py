@@ -2,8 +2,8 @@
 # testing
 
 from image.dataset import Datasets
-from image.image_loader import load_images_from_dataset
-from util.plot import plot_camera, plot_common_visible_points, plot_placed_spheres, plot_points, plot_sphere
+from image.image_loader import load_image, load_images_from_dataset
+from util.plot import plot_camera, plot_common_visible_points, plot_placed_spheres, plot_points, plot_sphere, plot_visible_points
 
 def test_compare():
     from camera.camera_builder import CameraBuilder
@@ -132,10 +132,10 @@ def test_compare():
 
 
 
-    # print("Baseline angle:", pairer.compute_baseline_angle(im1, im2))
-    # print("Baseline angle (calibration points):", pairer.compute_baseline_angle(im1c, im2c))
-    # print("Scale ratio:", pairer.compute_scale_ratio(im1, im2, pairer.MIN_DEPTH, pairer.MAX_DEPTH))
-    # print("Scale ratio (calib):", pairer.compute_scale_ratio(im1c, im2c, pairer.MIN_DEPTH, pairer.MAX_DEPTH))
+    print("Baseline angle:", pairer.compute_baseline_angle(im1, im2))
+    print("Baseline angle (calibration points):", pairer.compute_baseline_angle(im1c, im2c))
+    print("Scale ratio:", pairer.compute_scale_ratio(im1, im2, pairer.MIN_DEPTH, pairer.MAX_DEPTH))
+    print("Scale ratio (calib):", pairer.compute_scale_ratio(im1c, im2c, pairer.MIN_DEPTH, pairer.MAX_DEPTH))
 
     # pairer.pair()
 
@@ -155,7 +155,7 @@ def test_pairing():
 
     # images = [ImageData.from_epfl_dataset(dataset, i, calib) for i in range(7)]
 
-    ds = Datasets.HERZJEZU
+    ds = Datasets.FOUNTAIN
 
     images = load_images_from_dataset(ds)
 
@@ -164,41 +164,73 @@ def test_pairing():
     cam1 = images[0].camera
     # cam2 = images[0].camera
 
-    fig = plt.figure()
-    ax = fig.add_subplot(projection="3d")
+    # fig = plt.figure()
+    # ax = fig.add_subplot(projection="3d")
 
-    ax.set_xlabel('X-axis')
-    ax.set_ylabel('Y-axis')
-    ax.set_zlabel('Z-axis')
+    # ax.set_xlabel('X-axis')
+    # ax.set_ylabel('Y-axis')
+    # ax.set_zlabel('Z-axis')
 
-    ax.set_aspect('equal', adjustable='box')
-    # ax.axis("scaled")
+    # ax.set_aspect('equal', adjustable='box')
+    # # ax.axis("scaled")
 
-    ray_size = ds.max_depth
+    # ray_size = ds.max_depth
 
-    for im in images:
-        print(im.camera.R)
+    # id1 = 0
+    # id2 = 4
 
-        plot_camera(im.camera, ray_size, ax)
+    # im1c = images[id1]
+    # im2c = images[id2]
 
-    # plot_camera(cam1, ray_size, ax, color="orange")
-    # plot_camera(cam2, ray_size, ax, color="blue")
+    # im1 = load_image(ds, id1)
+    # im1.calibration_points = None
+    # im2 = load_image(ds, id2)
+    # im2.calibration_points = None
 
-    # print(cam2.principal_ray_direction())
 
-    # spheres = plot_placed_spheres(cam1, cam2, ds, ax, rstride=5, cstride=5, color="blue", alpha=0.1)
 
-    # print(spheres)
+    # # for (i, im) in enumerate(images):
+    # #     print(im.camera.R)
 
-    # plot_common_visible_points(cam1, cam2, spheres, ds, ax)
+    # #     plot_camera(im.camera, i, ray_size, ax)
 
-    ax.set_xlim()
+    # plot_camera(im1.camera, id1, ray_size, ax, color="orange")
+    # plot_camera(im2.camera, id2, ray_size, ax, color="blue")
+
+    # # print(cam2.principal_ray_direction())
+
+    # # spheres = plot_placed_spheres(im1.camera, im2.camera, ds, ax, rstride=5, cstride=5, color="blue", alpha=0.1)
+
+    # # print(spheres)
+    # assert im1c.calibration_points is not None
+    # assert im2c.calibration_points is not None
+    # all_vis = np.concat((im1c.calibration_points.points, im2c.calibration_points.points)) 
+
+    # print(all_vis.shape)
+
+    # # plot_common_visible_points(im1.camera, im2.camera, all_vis, ds, ax)
+
+    # # plot_visible_points(im1.camera, all_vis, ds, ax) # type: ignore
+    # # plot_visible_points(im1.camera, spheres, ds, ax) # type: ignore
+
+    # # plot_points(all_vis, ax, color="orange", alpha=0.5, marker="v")
+    # plot_points(im1c.calibration_points.points, ax, color="orange", alpha=0.5, marker="^")
+    # plot_points(im2c.calibration_points.points, ax, color="blue", alpha=0.5, marker="^")
+
+    # ax.set_xlim()
     
-    plt.show()
+    
 
     # Pairing
 
     pairer = ImagePairer(MIN_DEPTH=ds.min_depth, MAX_DEPTH=ds.max_depth, SCREEN_WIDTH=ds.image_width, SCREEN_HEIGHT=ds.image_height)
+
+    # print("Baseline angle:", pairer.compute_baseline_angle(im1, im2))
+    # print("Baseline angle (calibration points):", pairer.compute_baseline_angle(im1c, im2c))
+    # print("Scale ratio:", pairer.compute_scale_ratio(im1, im2, pairer.MIN_DEPTH, pairer.MAX_DEPTH))
+    # print("Scale ratio (calib):", pairer.compute_scale_ratio(im1c, im2c, pairer.MIN_DEPTH, pairer.MAX_DEPTH))
+
+    # plt.show()
 
     print(pairer.pair(images))
 
