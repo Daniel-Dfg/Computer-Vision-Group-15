@@ -164,4 +164,5 @@ cython_debug/
 
 # Other datasets
 data/*
-!data/homemade
+!data/home_made
+*.blend1
