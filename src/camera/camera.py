@@ -1,12 +1,10 @@
-from functools import cached_property
-from typing import Any
 from pydantic import model_validator, BaseModel, Field
 import numpy as np
 import numpy.typing as npt
-from enum import StrEnum, IntEnum, auto
+from enum import IntEnum, auto
 from numpy.typing import NDArray
 from custom_exceptions.exception import MatrixDimensionsError, MatrixValuesError
-
+from camera_parameters import CamsParamsNames, CamsParamsValues
 
 # for testing
 import cv2
@@ -17,54 +15,6 @@ A class to check and hold a given camera's parameters : if its values
 don't fall into valid bounds, an Exception is raised.
 CamsParamsNames and CamParamsValues are helpers.
 """
-
-class CamsParamsNames(StrEnum):
-    param_name = auto()
-    expected_dimensions = auto()
-    lower_bounds = auto()
-    upper_bounds = auto()
-
-class CamsParamsValues():
-    K : dict[CamsParamsNames, Any] = \
-        {CamsParamsNames.param_name : "K",
-         CamsParamsNames.expected_dimensions : (3,3),
-         CamsParamsNames.lower_bounds : np.array([
-        [     0, -np.inf,      0],  # fx >= 0, s = -inf, cx >= 0
-        [     0,       0,      0],  # 0, fy >= 0, cy >= 0
-        [     0,       0,      1]
-        ]),
-         CamsParamsNames.upper_bounds : np.array([
-        [np.inf,  np.inf, np.inf],  # fx < inf, s = inf, cx < inf
-        [     0,  np.inf, np.inf],  # 0, fy < inf, cy < inf
-        [     0,       0,      1]
-    ])}
-    R : dict[CamsParamsNames, Any] = \
-        {CamsParamsNames.param_name : "R",
-         CamsParamsNames.expected_dimensions : (3,3),
-         CamsParamsNames.lower_bounds : np.array([
-        [-1.0, -1.0, -1.0],
-        [-1.0, -1.0, -1.0],
-        [-1.0, -1.0, -1.0]
-        ]),
-         CamsParamsNames.upper_bounds : np.array([
-        [ 1.0,  1.0,  1.0],
-        [ 1.0,  1.0,  1.0],
-        [ 1.0,  1.0,  1.0]
-    ])}
-    t : dict[CamsParamsNames, Any] = \
-        {CamsParamsNames.param_name : "t",
-         CamsParamsNames.expected_dimensions : (3,1),
-         CamsParamsNames.lower_bounds : np.array([
-        [-np.inf],
-        [-np.inf],
-        [-np.inf]
-        ]),
-         CamsParamsNames.upper_bounds : np.array([
-        [ np.inf],
-        [ np.inf],
-        [ np.inf]
-    ])}
-
 class Camera(BaseModel):
     id : int = Field(ge=0)
     K : NDArray[np.float64]
