@@ -1,14 +1,11 @@
 from pydantic import BaseModel
-
 from image.image_data import ImageData
-
 from camera.camera import Camera
 from image.image_pair import ImagePair
-
 from util.geometry import angle_between, angle_between_vectorized, normalize
-
 import numpy as np
 import numpy.typing as npt
+
 
 class ImagePairer(BaseModel):
     # Minimum and maximum baseline angles between matchable cameras
@@ -24,10 +21,9 @@ class ImagePairer(BaseModel):
     SCREEN_WIDTH: int
     SCREEN_HEIGHT: int
 
-    def is_valid_pair(self, pair : ImagePair) -> bool:
-        ...
-
     # ---- Helpers ---- #
+    def is_valid_pair(self, pair: ImagePair) -> bool:
+        return self._is_valid(pair.baseline_angle_deg, pair.scale_ratio)
 
     def _get_common_visible_points(self, cam1: Camera, cam2: Camera, points: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
         """Filters the given set of 3D world points, keeping only those that are visible
@@ -35,7 +31,6 @@ class ImagePairer(BaseModel):
         """
         cam1_visible = cam1.get_visible_points(points, self.SCREEN_WIDTH, self.SCREEN_HEIGHT)
         cam2_visible = cam2.get_visible_points(points, self.SCREEN_WIDTH, self.SCREEN_HEIGHT)
-
         return points[np.logical_and(cam1_visible, cam2_visible)]
 
     def _get_common_visible_calibration_points(self, cam_ref: ImageData, cam_target: ImageData) -> npt.NDArray[np.float64]:
@@ -61,7 +56,6 @@ class ImagePairer(BaseModel):
 
         if cam_ref.calibration_points is not None and cam_target.calibration_points is not None:
             visible_points = self._get_common_visible_calibration_points(cam_ref, cam_target)
-
             to_ref = cam_ref.camera_center().T - visible_points
             to_target = cam_target.camera_center().T - visible_points
 
@@ -73,7 +67,6 @@ class ImagePairer(BaseModel):
         else:
             ref_direction = cam_ref.camera.principal_ray_direction()
             target_direction = cam_target.camera.principal_ray_direction()
-
             baseline_angle = angle_between(ref_direction, target_direction)
 
         return np.rad2deg(baseline_angle)
@@ -108,7 +101,6 @@ class ImagePairer(BaseModel):
 
             mid1 = ((cam_ref.camera_center() + cam_target.camera_center()) / 2.).flatten()
             mid2 = mid1 + (cam_ref.camera.principal_ray_direction() + cam_target.camera.principal_ray_direction()) / 2.
-
             mid_sphere = mid1 + normalize(mid2 - mid1) * mean_depth
 
             # print(mid_ray)
@@ -122,7 +114,6 @@ class ImagePairer(BaseModel):
             # world_spheres = cam_ref.camera.camera_points_to_world_space(ref_space_spheres)
             # print(cam_target.camera.principal_ray_direction())
             visible_spheres = self._get_common_visible_points(cam_ref.camera, cam_target.camera, world_spheres)
-
             if len(visible_spheres) == 0:
                 # idk what to call this error, so
                 raise RuntimeError("Error in scale ratio sphere placement")
@@ -145,16 +136,13 @@ class ImagePairer(BaseModel):
         """
         valid_baseline = baseline_angle >= self.MIN_ANGLE_DEG and baseline_angle <= self.MAX_ANGLE_DEG
         valid_scale = scale_ratio >= self.MIN_SCALE_RATIO and scale_ratio <= self.MAX_SCALE_RATIO
-
         return valid_baseline and valid_scale
 
     def pair(self, images: list[ImageData]) -> list[ImagePair]:
         pairs: list[ImagePair] = []
-        paired_flags = [-1 for _ in range(len(images))]
 
         for i, im in enumerate(images):
             best_image = -1
-
             best_angle = 0.
             best_scale = -1.
             min_scale_distance = float("inf")
@@ -174,28 +162,13 @@ class ImagePairer(BaseModel):
                 
                 if self._is_valid(baseline_angle, scale_ratio):
                     scale_distance = abs(1. - scale_ratio)
-
                     if scale_distance < min_scale_distance:
                         best_image = j
-
                         best_angle = baseline_angle
                         best_scale = scale_ratio
                         min_scale_distance = scale_distance
-                    
+
             if best_image > -1:
-                # Avoid duplicate pairs
-                if paired_flags[best_image] != i:
-                    pairs.append(ImagePair(
-                        ref_id=i,
-                        target_id=best_image,
-                        baseline_angle_deg=best_angle,
-                        scale_ratio=best_scale
-                    ))
-
-                paired_flags[i] = best_image
-            else:
-                print(f"Unpaired: {i}")
-
-            print(paired_flags)
+                pairs.append(ImagePair(ref_id=i, target_id=best_image, baseline_angle_deg=best_angle, scale_ratio=best_scale))
 
         return pairs

@@ -11,9 +11,6 @@ Currently, the only format supported is `ppm.3Dpoints`.
 class PointCloud(BaseModel):
     points: NDArray[np.float64]
 
-    class Config:
-        arbitrary_types_allowed = True
-
     @classmethod # use : p = PointCloud.from_ppm("file.ppm.3Dpoints")
     def from_ppm(cls, filepath: str):
         rows: list[list[float]] = []
