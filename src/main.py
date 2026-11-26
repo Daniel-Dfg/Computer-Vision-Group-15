@@ -284,6 +284,36 @@ def test_uniform_sampling():
     # print([u_min, v_min])
     # print([u_max, v_max])
 
+    # fig = plt.figure()
+    # ax = fig.add_subplot(projection="3d")
+
+    # plot_camera(im1.camera, id1, 100, ax, color="orange")
+
+    mat = im1.camera.R.T @ np.linalg.inv(im1.camera.K) @ p
+    # dirs = mat[:,np.newaxis] * np.linspace(ds.min_depth, ds.max_depth)
+    dirs = mat[:,np.newaxis] * np.array([ds.min_depth, ds.max_depth])
+    pts = dirs.T + im1.camera.C.flatten()
+
+    # plot_points(pts, ax, color="blue")
+
+    im2_epipolar = im2.camera.project_world_points(pts)
+    # print(im2pts)
+
+    # # a = self.target.K @ self.target.R @ self.ref.R.T @ np.linalg.inv(self.ref.K) @ p
+    # a = im2.camera.K @ im2.camera.R @ im1.camera.R.T @ np.linalg.inv(im1.camera.K) @ p
+    # b = im2.camera.K @ im2.camera.R @ (im1.camera.C.flatten() - im2.camera.C.flatten())
+
+    # omega_min = ds.min_depth * a[2] + b[2]
+
+    # u_min = (ds.min_depth * a[0] + b[0]) / omega_min
+    # v_min = (ds.min_depth * a[1] + b[1]) / omega_min
+
+    # u_max = (ds.max_depth * a[0] + b[0]) / (ds.max_depth * a[2] + b[2])
+    # v_max = (ds.max_depth * a[1] + b[1]) / (ds.max_depth * a[2] + b[2])
+
+    # print([u_min, v_min])
+    # print([u_max, v_max])
+
     _, axes = plt.subplots(1, 2)
     axes = axes.flatten()
 
@@ -309,87 +339,9 @@ def test_uniform_sampling():
 
     axes[1].plot(im2_epipolar[:, 0], im2_epipolar[:, 1], color="lightgreen")
 
-    # for ax in axes.flatten():
-    #     ax.imshow(im1.image)
-
-    # def on_move(event):
-    #     if event.inaxes:
-    #         print(f'data coords {event.xdata} {event.ydata},',
-    #             f'pixel coords {event.x} {event.y}')
+    # plt.gca().figure.canvas.draw()
 
 
-    def on_click(event):
-            if event.button is MouseButton.LEFT:
-                # print('disconnecting callback')
-                # print(f'data coords {event.xdata} {event.ydata},',
-                #     f'pixel coords {event.x} {event.y}')
-                p = np.array([event.xdata, event.ydata, 1.])
-            
-                sampler = NonUniformSpaceSampler(r=1, ref=im1.camera, target=im2.camera, point_location=p, depth_min=ds.min_depth, depth_max=ds.max_depth)
-            
-                points = sampler.sample()
-            
-                # fig = plt.figure()
-                # ax = fig.add_subplot(projection="3d")
-            
-                # plot_camera(im1.camera, id1, 100, ax, color="orange")
-            
-                mat = im1.camera.R.T @ np.linalg.inv(im1.camera.K) @ p
-                # dirs = mat[:,np.newaxis] * np.linspace(ds.min_depth, ds.max_depth)
-                dirs = mat[:,np.newaxis] * np.array([ds.min_depth, ds.max_depth])
-                pts = dirs.T + im1.camera.C.flatten()
-            
-                # plot_points(pts, ax, color="blue")
-            
-                im2_epipolar = im2.camera.project_world_points(pts)
-                # print(im2pts)
-            
-                # # a = self.target.K @ self.target.R @ self.ref.R.T @ np.linalg.inv(self.ref.K) @ p
-                # a = im2.camera.K @ im2.camera.R @ im1.camera.R.T @ np.linalg.inv(im1.camera.K) @ p
-                # b = im2.camera.K @ im2.camera.R @ (im1.camera.C.flatten() - im2.camera.C.flatten())
-            
-                # omega_min = ds.min_depth * a[2] + b[2]
-            
-                # u_min = (ds.min_depth * a[0] + b[0]) / omega_min
-                # v_min = (ds.min_depth * a[1] + b[1]) / omega_min
-            
-                # u_max = (ds.max_depth * a[0] + b[0]) / (ds.max_depth * a[2] + b[2])
-                # v_max = (ds.max_depth * a[1] + b[1]) / (ds.max_depth * a[2] + b[2])
-            
-                # print([u_min, v_min])
-                # print([u_max, v_max])
-            
-                _, axes = plt.subplots(1, 2)
-                axes = axes.flatten()
-            
-                axes[0].imshow(im1.image, cmap="gray")
-                axes[0].title.set_text(f"image {id1}")
-                axes[1].imshow(im2.image, cmap="gray")
-                axes[1].title.set_text(f"image {id2}")
-            
-                axes[0].plot(p[0], p[1], color="cyan", marker=".")
-            
-                def plot_helper(pt, color):
-                    (_, u, v, _) = pt
-            
-                    if u <= ds.image_width and u >= 0 and v < ds.image_height and v >= 0:
-                        axes[1].plot(u, v, color=color, marker=".")
-            
-                # axes[1].plot(points[:, 0], points[:, 1])
-                for pt in points[1:-1]:
-                    plot_helper(pt, "red")
-            
-                plot_helper(points[0], "cyan")
-                plot_helper(points[-1], "yellow")
-            
-                axes[1].plot(im2_epipolar[:, 0], im2_epipolar[:, 1], color="lightgreen")
-
-                plt.gca().figure.canvas.draw()
-    
-
-
-    binding_id = plt.connect('motion_notify_event', on_click)
-    plt.connect('button_press_event', on_click)
 
     plt.show()
 

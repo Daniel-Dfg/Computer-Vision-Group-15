@@ -90,6 +90,7 @@ class DaisyDescriptor(BaseModel):
         # In format (y, x)
         self._grid_point_count = self.Q * self.T + 1
         self._grid_points = self._calculate_grid_points()
+        self._descriptor_size = int(np.ceil(self.R))
 
         # Initialize rotation to 0 rad
         self.set_descriptor_rotation(0.)
@@ -118,19 +119,48 @@ class DaisyDescriptor(BaseModel):
 
         descriptor = np.zeros((self._grid_point_count, self.H))
 
-        grid_y, grid_x = self._oriented_grid_points[0] + (y, x)
+        offset = np.array([y + self._descriptor_size, x + self._descriptor_size])
+
+        grid_y, grid_x = self._oriented_grid_points[0] + offset
         descriptor[0] = self._convolved_orientations[0, :, grid_y, grid_x]
 
         for rq in range(self.Q):
             for tq in range(self.T):
                 grid_point_index = rq * self.T + tq + 1
-                grid_y, grid_x = self._oriented_grid_points[grid_point_index] + (y, x)
+                grid_y, grid_x = self._oriented_grid_points[grid_point_index] + offset
 
                 descriptor[grid_point_index] = self._convolved_orientations[rq, :, grid_y, grid_x]
 
         descriptor = descriptor.flatten()
 
         return descriptor / np.sum(descriptor)  # Normalize entire descriptor
+
+    def get_descriptors_at_points(self, points: npt.NDArray) -> npt.NDArray[np.float64]:
+        """Calculates descriptors for every point in the given array.
+
+        To change orientation, call `Daisy.set_descriptor_rotation(angle)` first.
+        """
+        assert(self._image is not None)
+
+        n_points = points.shape[0]
+        descriptors = np.zeros((n_points, self._grid_point_count, self.H))
+
+        offset_points = points + self._descriptor_size
+
+        grid_points = self._oriented_grid_points[0] + offset_points
+        descriptors[:, 0] = self._convolved_orientations[0, :, grid_points[:, 0], grid_points[:, 1]]
+
+        for rq in range(self.Q):
+            for tq in range(self.T):
+                grid_point_index = rq * self.T + tq + 1
+                # These are the points at which we get the descriptors
+                grid_points = self._oriented_grid_points[grid_point_index] + offset_points
+
+                descriptors[:, grid_point_index] = self._convolved_orientations[rq, :, grid_points[:, 0], grid_points[:, 1]]
+
+        descriptors = descriptors.reshape(n_points, -1)
+
+        return descriptors / np.sum(descriptors, axis=1)[:, np.newaxis]
 
     def calculate_all_descriptors(self, angle: float):
         """Calculate descriptors for the entire image at once, at a given angle.
@@ -142,7 +172,6 @@ class DaisyDescriptor(BaseModel):
         self.set_descriptor_rotation(angle)
 
         h, w = self._image.shape
-        descriptor_size = np.ceil(self.R)
 
         descriptors = np.zeros((self._grid_point_count, self.H, h, w))
 
@@ -151,10 +180,10 @@ class DaisyDescriptor(BaseModel):
                 grid_point_index = rq * self.T + tq + 1
                 y, x = self._oriented_grid_points[grid_point_index]
 
-                min_y = y + descriptor_size
-                max_y = y - descriptor_size if y != descriptor_size else None
-                min_x = x + descriptor_size
-                max_x = x - descriptor_size if x != descriptor_size else None
+                min_y = y + self._descriptor_size
+                max_y = y - self._descriptor_size if y != self._descriptor_size else None
+                min_x = x + self._descriptor_size
+                max_x = x - self._descriptor_size if x != self._descriptor_size else None
 
                 # H, y, x
                 shifted = self._convolved_orientations[rq, :, min_y:max_y, min_x:max_x]
@@ -185,11 +214,15 @@ if __name__ == "__main__":
 
     d = DaisyDescriptor(R=8, Q=2, T=4, H=h)
 
-    im = np.array(Image.open("./src/data/rathaus/rdimage.002.ppm").convert("L"))
+    im = np.array(Image.open("./data/rathaus/rdimage.002.ppm").convert("L"))
     d.set_image(im)
-    desc = d.get_descriptor_at_point(100, 100)
+    desc = d.get_descriptors_at_points(np.array([
+        [0, 0],
+        [100, 0],
+        [0, 100],
+        [100, 100],
+    ]))
 
-    print("grid point count:", d._grid_point_count)
     print(desc)
 
     # print(im)
