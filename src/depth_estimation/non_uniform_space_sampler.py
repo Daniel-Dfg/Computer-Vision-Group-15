@@ -30,8 +30,6 @@ class NonUniformSpaceSampler(BaseModel):
 
         # Let's call the ray backprojected from point_location on camera ref: X
 
-        print(self.point_location)
-
         # a = K1 @ R1 @ R0^T @ K0_inv @ x (3x1 vector)
         # This is the direction of X, projected onto camera target
         a = self.target.K @ self.target.R @ self.ref.R.T @ np.linalg.inv(self.ref.K) @ self.point_location
@@ -43,7 +41,6 @@ class NonUniformSpaceSampler(BaseModel):
         # This is the depth of the world point depth_min along X, from camera target
         w_min = self.depth_min * a[2] + b[2]  
 
-<<<<<<< HEAD
         # These are the projections onto camera target of the min and max depth along X
         u_min = (self.depth_min * a[0] + b[0])/w_min
         v_min = (self.depth_min * a[1] + b[1])/w_min
@@ -66,27 +63,6 @@ class NonUniformSpaceSampler(BaseModel):
             output.append((depth, u, v, X))
             # Calculate depth difference (these two are equal, just choose depending on 
             # if using du would error due to vertical epipolar line)
-=======
-        u_min = (self.depth_min * a[0] + b[0]) / w_min
-        v_min = (self.depth_min * a[1] + b[1]) / w_min
-        w_max = self.depth_max * a[2] + b[2]
-        u_max = (self.depth_max * a[0] + b[0]) / w_max
-        v_max = (self.depth_max * a[1] + b[1]) / w_max
-
-        dl = sqrt((u_max - u_min) ** 2 + (v_max - v_min) ** 2) # must be != 0
-        du = (u_max - u_min) / dl
-        dv = (v_max - v_min) / dl
-
-        w = w_min
-        depth = self.depth_min
-        u, v = u_min, v_min
-        K0_inv_x = np.linalg.inv(self.ref.K) @ self.point_location
-
-        while depth < self.depth_max:
-            X = depth * (self.ref.R.T @ K0_inv_x) + self.ref.C.flatten()
-            output.append((depth, u, v, X))
-
->>>>>>> fcf332cf5184724d7a0604573ede5db5d96cb680
             if abs(du) != 0:
                 delta_depth = (w * self.r * du) / (a[0] - a[2] * (u + self.r * du))
             else:

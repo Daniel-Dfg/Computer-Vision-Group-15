@@ -4,7 +4,7 @@ import numpy.typing as npt
 from enum import IntEnum, auto
 from numpy.typing import NDArray
 from custom_exceptions.exception import MatrixDimensionsError, MatrixValuesError
-from camera_parameters import CamsParamsNames, CamsParamsValues
+from camera.camera_parameters import CamsParamsNames, CamsParamsValues
 
 # for testing
 import cv2
