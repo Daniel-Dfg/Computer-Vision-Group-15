@@ -9,10 +9,10 @@ from scipy import ndimage
 
 class DaisyDescriptor(BaseModel):
     
-    R: float = Field(gt=0)   # Descriptor radius
-    Q: int = Field(ge=1)     # Radius quantization
-    T: int = Field(ge=1)     # Angle quantization
-    H: int = Field(ge=1)     # Histogram bins (number of orientation maps)
+    R: float = Field(gt=0, default=8)   # Descriptor radius
+    Q: int = Field(ge=1, default=2)     # Radius quantization
+    T: int = Field(ge=1, default=4)     # Angle quantization
+    H: int = Field(ge=1, default=4)     # Histogram bins (number of orientation maps)
 
     def _calculate_grid_points(self) -> npt.NDArray[np.float64]:
         """Calculates sampling points relative to descriptor center

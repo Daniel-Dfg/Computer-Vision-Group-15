@@ -1,7 +1,7 @@
+from math import sqrt
 from sqlite3 import DataError
 from typing import Any, Dict, List, Tuple
 import numpy as np
-from math import sqrt
 from numpy.typing import NDArray
 from pydantic import BaseModel, Field, model_validator
 
@@ -9,24 +9,22 @@ from camera.camera import Camera
 
 
 class NonUniformSpaceSampler(BaseModel):
-    """Implementation of the appendix from the paper.
-    """
+    """Implementation of the appendix from the paper."""
 
-    r: int = Field(ge=1, default=1) # "pixel step" : by how much pixels we jump between samples
-    ref : Camera
-    target : Camera
-    point_location : NDArray[np.float64]
-    depth_min : float = Field(ge=0)
-    depth_max : float
+    r: int = Field(ge=1, default=1)  # "pixel step" : by how much pixels we jump between samples
+    ref: Camera
+    target: Camera
+    point_location: NDArray[np.float64]
+    depth_min: float = Field(ge=0)
+    depth_max: float
 
     @model_validator(mode="after")
     def verify(self):
         if self.depth_min > self.depth_max:
             raise DataError("depth_min =< depth_max", "depth_min > depth_max")
-        
-        # TODO : also check for validity of point location, etc.
+
         return self
-    
+
     def sample(self):
         output = []
 
@@ -45,6 +43,7 @@ class NonUniformSpaceSampler(BaseModel):
         # This is the depth of the world point depth_min along X, from camera target
         w_min = self.depth_min * a[2] + b[2]  
 
+<<<<<<< HEAD
         # These are the projections onto camera target of the min and max depth along X
         u_min = (self.depth_min * a[0] + b[0])/w_min
         v_min = (self.depth_min * a[1] + b[1])/w_min
@@ -67,14 +66,35 @@ class NonUniformSpaceSampler(BaseModel):
             output.append((depth, u, v, X))
             # Calculate depth difference (these two are equal, just choose depending on 
             # if using du would error due to vertical epipolar line)
+=======
+        u_min = (self.depth_min * a[0] + b[0]) / w_min
+        v_min = (self.depth_min * a[1] + b[1]) / w_min
+        w_max = self.depth_max * a[2] + b[2]
+        u_max = (self.depth_max * a[0] + b[0]) / w_max
+        v_max = (self.depth_max * a[1] + b[1]) / w_max
+
+        dl = sqrt((u_max - u_min) ** 2 + (v_max - v_min) ** 2) # must be != 0
+        du = (u_max - u_min) / dl
+        dv = (v_max - v_min) / dl
+
+        w = w_min
+        depth = self.depth_min
+        u, v = u_min, v_min
+        K0_inv_x = np.linalg.inv(self.ref.K) @ self.point_location
+
+        while depth < self.depth_max:
+            X = depth * (self.ref.R.T @ K0_inv_x) + self.ref.C.flatten()
+            output.append((depth, u, v, X))
+
+>>>>>>> fcf332cf5184724d7a0604573ede5db5d96cb680
             if abs(du) != 0:
-                delta_depth = (w * self.r * du)/\
-                            (a[0] - a[2] * (u + self.r * du))
+                delta_depth = (w * self.r * du) / (a[0] - a[2] * (u + self.r * du))
             else:
-                delta_depth = (w * self.r * dv)/\
-                            (a[1] - a[2] * (v + self.r * dv))
+                delta_depth = (w * self.r * dv) / (a[1] - a[2] * (v + self.r * dv))
+
             depth += delta_depth
             u += self.r * du
             v += self.r * dv
             w = depth * a[2] + b[2]
+
         return output
