@@ -7,8 +7,20 @@ import numpy as np
 import numpy.typing as npt
 from scipy import ndimage
 
+class DaisyParameters(BaseModel):
+    """Parameters for the DAISY descriptor
+    """
+    R: float = Field(gt=0, default=8)   # Descriptor radius
+    Q: int = Field(ge=1, default=2)     # Radius quantization
+    T: int = Field(ge=1, default=4)     # Angle quantization
+    H: int = Field(ge=1, default=4)     # Histogram bins (number of orientation maps)
+
+    def scale(self, scale: float) -> "DaisyParameters":
+        new_params = self.model_copy()
+        new_params.R = new_params.R * scale
+
+        return new_params
 class DaisyDescriptor(BaseModel):
-    
     R: float = Field(gt=0, default=8)   # Descriptor radius
     Q: int = Field(ge=1, default=2)     # Radius quantization
     T: int = Field(ge=1, default=4)     # Angle quantization
@@ -84,8 +96,8 @@ class DaisyDescriptor(BaseModel):
 
         return convolved
 
-    def __init__(self, R: float, Q: int, T: int, H: int):
-        super().__init__(R=R, Q=Q, T=T, H=H)
+    def __init__(self, params: DaisyParameters):
+        super().__init__(R=params.R, Q=params.Q, T=params.T, H=params.H)
 
         # In format (y, x)
         self._grid_point_count = self.Q * self.T + 1
@@ -103,7 +115,7 @@ class DaisyDescriptor(BaseModel):
         """
         self._oriented_grid_points = np.empty_like(self._grid_points, dtype=int)
         
-        rotation_matrix = np.array([[np.cos(angle), -np.sin(angle)], [np.sin(angle), np.cos(angle)]])
+        rotation_matrix = np.array([[np.sin(angle), np.cos(angle)], [np.cos(angle), -np.sin(angle)]])
 
         for i in range(self._grid_point_count):
             point = np.round(rotation_matrix @ self._grid_points[i])
@@ -212,7 +224,7 @@ if __name__ == "__main__":
 
     h = 4
 
-    d = DaisyDescriptor(R=8, Q=2, T=4, H=h)
+    d = DaisyDescriptor(DaisyParameters(R=8, Q=2, T=4, H=h))
 
     im = np.array(Image.open("./data/rathaus/rdimage.002.ppm").convert("L"))
     d.set_image(im)
@@ -236,7 +248,7 @@ if __name__ == "__main__":
     _, axes = plt.subplots(2, h//2)
     axes = axes.flatten()
     for i in range(h):
-        axes[i].imshow(d._orientation_maps[i], cmap="gray", vmin=0, vmax=5)
+        axes[i].imshow(d._convolved_orientations[1, i], cmap="gray", vmin=0, vmax=5)
         axes[i].title.set_text(f"orientation map {i}")
 
     plt.show()

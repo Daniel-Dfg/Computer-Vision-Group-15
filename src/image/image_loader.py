@@ -31,7 +31,7 @@ def load_image(dataset: DatasetInfo, image_id: int) -> ImageData:
     else:
         calibration_points = None
 
-    return ImageData(image_path, camera, calibration_points)
+    return ImageData(image_path, dataset.image_width, dataset.image_height, camera, calibration_points)
 
 def load_images_from_dataset(dataset: DatasetInfo) -> list[ImageData]:
     return [

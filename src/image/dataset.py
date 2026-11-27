@@ -78,7 +78,7 @@ class Datasets:
         calibration_point_format=None,
 
         image_width=3072, image_height=2048,
-        min_depth=2., max_depth=45.  # Arbitrary values estimated visually, in meters
+        min_depth=0.5, max_depth=45.  # Arbitrary values estimated visually, in meters
     )
 
     HERZJEZU = DatasetInfo(
@@ -98,20 +98,20 @@ class Datasets:
     )
 
     BLENDER_SCENE = DatasetInfo(
-    root="home_made",
-    image_ids=5,
+        root="home_made",
+        image_ids=5,
 
-    camera_directory="cameras",
-    image_directory="images",
-    calibration_point_directory=None,
+        camera_directory="cameras",
+        image_directory="images",
+        calibration_point_directory=None,
 
-    camera_format="Camera.{:04}.camera",
-    image_format="{:04}.png",
-    calibration_point_format=None,
+        camera_format="Camera.{:04}.camera",
+        image_format="{:04}.png",
+        calibration_point_format=None,
 
-    image_width=1024,
-    image_height=1024,
+        image_width=1024,
+        image_height=1024,
 
-    min_depth=3,
-    max_depth=8
-)
+        min_depth=3,
+        max_depth=8
+    )
