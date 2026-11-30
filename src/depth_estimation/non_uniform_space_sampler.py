@@ -25,6 +25,12 @@ class NonUniformSpaceSampler(BaseModel):
 
         return self
 
+    def compute_discretization_step(self, depth: float, u: float, v: float, w: float, a: NDArray[np.float64], du: float, dv: float) -> float:
+        if abs(du) != 0:
+            return float((w * self.r * du) / (a[0] - a[2] * (u + self.r * du)))
+        else:
+            return float((w * self.r * dv) / (a[1] - a[2] * (v + self.r * dv)))
+
     def sample(self):
         output = []
 
@@ -60,13 +66,13 @@ class NonUniformSpaceSampler(BaseModel):
 
         while depth < self.depth_max:
             X = depth * (self.ref.R.T @ K0_inv_x) + self.ref.C.flatten()  # 3D world point at `depth` along X
-            output.append((depth, u, v, X))
+            
             # Calculate depth difference (these two are equal, just choose depending on 
             # if using du would error due to vertical epipolar line)
-            if abs(du) != 0:
-                delta_depth = (w * self.r * du) / (a[0] - a[2] * (u + self.r * du))
-            else:
-                delta_depth = (w * self.r * dv) / (a[1] - a[2] * (v + self.r * dv))
+            delta_depth = self.compute_discretization_step(depth, u, v, w, a, du, dv)
+            rel_discretization_error = abs(delta_depth) / depth if depth > 0 else 0.0
+
+            output.append((depth, u, v, X, rel_discretization_error))
 
             depth += delta_depth
             u += self.r * du

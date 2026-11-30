@@ -6,25 +6,16 @@ from numpy.typing import NDArray
 from custom_exceptions.exception import MatrixDimensionsError, MatrixValuesError
 from camera.camera_parameters import CamsParamsNames, CamsParamsValues
 
-# for testing
-import cv2
 
-
-"""
-A class to check and hold a given camera's parameters : if its values
-don't fall into valid bounds, an Exception is raised.
-CamsParamsNames and CamParamsValues are helpers.
-"""
 class Camera(BaseModel):
-    id : int = Field(ge=0)
-    K : NDArray[np.float64]
-    R : NDArray[np.float64]
-    t : NDArray[np.float64]
-    distortion_coeffs : NDArray[np.float64] #TODO : add distorion coeffs parameters
+    id: int = Field(ge=0)
+    K: NDArray[np.float64]
+    R: NDArray[np.float64]
+    t: NDArray[np.float64]
+    distortion_coeffs: NDArray[np.float64]
 
-    C : NDArray[np.float64]
-    principal_point : NDArray[np.float64]
-    focal_lengths : NDArray[np.float64]
+    C: NDArray[np.float64]
+    principal_point: NDArray[np.float64]
 
     class Config:
         arbitrary_types_allowed = True
@@ -57,34 +48,44 @@ class Camera(BaseModel):
         w2c_C = (-R.T @ t)  # The camera center if the data is WORLD_TO_CAM (this is t if the data is CAM_TO_WORLD)
 
         super().__init__(
-            id = id, 
-            K = K, R = (R.T if c2w else R), t = (w2c_C if c2w else t), 
-            distortion_coeffs = distortion_coeffs,
-
             # Camera center in world coordinates
-            C = (t if c2w else w2c_C),
             # Image center (in image coordinates, of course)
-            principal_point = K[0:2, 2],
-            focal_lengths = np.array([K[0, 0], K[1, 1]])
+            id=id,
+            K=K,
+            R=(R.T if c2w else R),
+            t=(w2c_C if c2w else t),
+            distortion_coeffs=distortion_coeffs,
+            C=(t if c2w else w2c_C),
+            principal_point=K[0:2, 2]
         )
 
-        # Camera center in world coordinates
-        # self.C = -R.T @ t
-        # # Image center (in image coordinates, of course)
-        # self.principal_point = K[0:2, 2]
-        # self.focal_lengths = np.array([K[0, 0], K[1, 1]])
+    @property
+    def f(self) -> float:
+        """Returns the mean focal length f = (fx + fy) / 2 in pixels directly from K."""
+        return float((self.K[0, 0] + self.K[1, 1]) / 2.0)
 
-    # Made these cause I thought we'd need them, in the end didn't use them.
-    # Keeping them for now just in case.
-    def _to_normalized(self, image_point: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
-        """2D image point -> Normalized point based on intrinsics
+    def compute_precision_score(self, point_world: npt.NDArray[np.float64], baseline_angle_rad: float) -> float:
+        """Computes q(X) precision score for a single 3D point X in world coordinates.
+        q(X) = (f * sin(theta)) / ||X - C||
         """
-        return (image_point - self.principal_point) / self.focal_lengths
+        distance = float(np.linalg.norm(point_world - self.C))
+        if distance == 0:
+            return 0.0
+        return (self.f * np.sin(baseline_angle_rad)) / distance
+
+    def compute_precision_scores_batch(self, points_world: npt.NDArray[np.float64], baseline_angle_rad: float) -> npt.NDArray[np.float64]:
+        """Vectorized computation of q(X) precision scores for an (N, 3) array of 3D world points."""
+        distances = np.linalg.norm(points_world - self.C.flatten(), axis=1)
+        distances = np.where(distances == 0, 1e-10, distances)
+        return (self.f * np.sin(baseline_angle_rad)) / distances
+
+    def _to_normalized(self, image_point: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
+        focal_lengths = np.array([self.K[0, 0], self.K[1, 1]])
+        return (image_point - self.principal_point) / focal_lengths
 
     def _to_unnormalized(self, normalized_point: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
-        """Normalized point -> 2D image point based on intrinsics
-        """
-        return self.focal_lengths * normalized_point + self.principal_point
+        focal_lengths = np.array([self.K[0, 0], self.K[1, 1]])
+        return focal_lengths * normalized_point + self.principal_point
 
     def _radial_distortion_factor(self, normalized_point: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
         """Calculates the radial distortion factor of a set of normalized 2D image points.
@@ -117,27 +118,17 @@ class Camera(BaseModel):
         """Calculates the field-of-view in radians given the image dimensions
         """
         dims = np.array([screen_width, screen_height])
-
-        return 2 * np.arctan(dims / 2. / self.focal_lengths)
+        focal_lengths = np.array([self.K[0, 0], self.K[1, 1]])
+        return 2 * np.arctan(dims / 2. / focal_lengths)
 
     def project_camera_points(self, camera_points: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
         normalized = camera_points / camera_points[:, 2:]
         # print("normalized", normalized)
 
         radial_distortion_factor = self._radial_distortion_factor(normalized)[:, np.newaxis]
-        tangential_distortion_factor = np.zeros_like(radial_distortion_factor)  # Unimplemented for now
-
-        # print(radial_distortion_factor)
+        tangential_distortion_factor = np.zeros_like(radial_distortion_factor)
         distorted = normalized * radial_distortion_factor + tangential_distortion_factor
-
-        # print("distorted", distorted)
-
-        projected = (self.K @ distorted.T).T
-
-        
-
-        return projected
-        # return projected * (-1., -1., 0.)
+        return (self.K @ distorted.T).T
 
     def project_world_points(self, points: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
         """Projects a set of 3D world points onto the 2D image plane
@@ -149,8 +140,6 @@ class Camera(BaseModel):
         return self.project_camera_points(camera_points)
 
     def get_visible_points(self, points: npt.NDArray[np.float64], screen_width: int, screen_height: int):
-        """"""
-
         camera_points = (self.R @ points.T + self.t).T
         in_front_of_camera = camera_points[:, 2] > 0
 
@@ -180,7 +169,6 @@ class Camera(BaseModel):
         """
         center_distance = np.linalg.norm(center_world - self.C)
         tangent_distance = np.sqrt(center_distance * center_distance - radius_world * radius_world)
-
         visible_circle_radius = radius_world / center_distance * tangent_distance
 
         # Distance from camera to visible circle radius plane
@@ -190,7 +178,7 @@ class Camera(BaseModel):
 
         # Using fx is arbitrary here. It leads to a rougher estimate, but it doesn't really matter
         # since we're taking relative scales and *all* radii will be scaled by their camera's fx.
-        return visible_circle_radius / depth * self.focal_lengths[0]
+        return visible_circle_radius / depth * self.K[0, 0]
 
     def world_points_to_camera_space(self, world_points: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
         return (self.R @ world_points.T + self.t).T
@@ -238,5 +226,5 @@ class Camera(BaseModel):
 
         # depths = tangent_distances * tangent_distances / center_distances
 
-        return radius_world / tangent_distances * self.focal_lengths[0]
+        return radius_world / tangent_distances * self.K[0, 0]
     
