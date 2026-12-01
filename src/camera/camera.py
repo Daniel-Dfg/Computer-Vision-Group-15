@@ -25,6 +25,7 @@ class Camera(BaseModel):
     C : NDArray[np.float64]
     principal_point : NDArray[np.float64]
     focal_lengths : NDArray[np.float64]
+    inv_K : NDArray[np.float64]
 
     class Config:
         arbitrary_types_allowed = True
@@ -62,10 +63,12 @@ class Camera(BaseModel):
             distortion_coeffs = distortion_coeffs,
 
             # Camera center in world coordinates
-            C = (t if c2w else w2c_C),
+            C = (t if c2w else w2c_C).flatten(),
             # Image center (in image coordinates, of course)
             principal_point = K[0:2, 2],
-            focal_lengths = np.array([K[0, 0], K[1, 1]])
+            focal_lengths = np.array([K[0, 0], K[1, 1]]),
+
+            inv_K = np.linalg.inv(K)
         )
 
         # Camera center in world coordinates

@@ -84,7 +84,7 @@ def test_compare():
 
     ray_size = 100.
 
-    dir1 = np.asarray([cam1.C.flat, cam1.C.flat + cam1.principal_ray_direction() * ray_size])
+    dir1 = np.asarray([cam1.C, cam1.C + cam1.principal_ray_direction() * ray_size])
     # dir2 = np.asarray([cam2.C.flat, cam2.C.flat + cam2.principal_ray_direction() * ray_size])
 
     ax.plot(dir1[:, 0], dir1[:, 1], dir1[:, 2], color="orange")   
@@ -262,7 +262,7 @@ def test_uniform_sampling():
     mat = im1.camera.R.T @ np.linalg.inv(im1.camera.K) @ p
     # dirs = mat[:,np.newaxis] * np.linspace(ds.min_depth, ds.max_depth)
     dirs = mat[:,np.newaxis] * np.array([ds.min_depth, ds.max_depth])
-    pts = dirs.T + im1.camera.C.flatten()
+    pts = dirs.T + im1.camera.C
 
     # plot_points(pts, ax, color="blue")
 
@@ -292,7 +292,7 @@ def test_uniform_sampling():
     mat = im1.camera.R.T @ np.linalg.inv(im1.camera.K) @ p
     # dirs = mat[:,np.newaxis] * np.linspace(ds.min_depth, ds.max_depth)
     dirs = mat[:,np.newaxis] * np.array([ds.min_depth, ds.max_depth])
-    pts = dirs.T + im1.camera.C.flatten()
+    pts = dirs.T + im1.camera.C
 
     # plot_points(pts, ax, color="blue")
 

@@ -12,8 +12,8 @@ def sample_single(ref: Camera, target: Camera, at_point: NDArray[np.float64], de
     if depth < 0.:
         raise ValueError(f"depth={depth} cannot be less than 0")
 
-    direction = ref.R.T @ np.linalg.inv(ref.K) @ at_point
-    point_3d = ref.C.flatten() + depth * direction
+    direction = ref.R.T @ ref.inv_K @ at_point
+    point_3d = ref.C + depth * direction
 
     return target.project_world_points(np.asarray([point_3d]))[0]
 
@@ -51,7 +51,7 @@ class NonUniformSpaceSampler(BaseModel):
 
         # a = K1 @ R1 @ R0^T @ K0_inv @ x (3x1 vector)
         # This is the direction of X, projected onto camera target
-        a = self.target.K @ self.target.R @ self.ref.R.T @ np.linalg.inv(self.ref.K) @ at_point
+        a = self.target.K @ self.target.R @ self.ref.R.T @ self.ref.inv_K @ at_point
 
         # b = K1 @ R1 @ (C0 - C1) (3x1 vector)
         # This is the origin of X, projected onto camera target
@@ -75,10 +75,10 @@ class NonUniformSpaceSampler(BaseModel):
         w = w_min                           # Current depth from camera target
         depth = np.float64(min_depth)       # Current depth from camera ref (what we need)
         u, v = u_min, v_min                 # Current image coords in camera target
-        K0_inv_x = np.linalg.inv(self.ref.K) @ at_point
+        K0_inv_x = self.ref.inv_K @ at_point
 
         while depth < max_depth:
-            X = depth * (self.ref.R.T @ K0_inv_x) + self.ref.C.flatten()  # 3D world point at `depth` along X
+            X = depth * (self.ref.R.T @ K0_inv_x) + self.ref.C  # 3D world point at `depth` along X
 
             image_points.append((round(v), round(u)))
             points_3d.append(X)

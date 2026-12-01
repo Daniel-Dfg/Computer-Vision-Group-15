@@ -78,7 +78,8 @@ class Datasets:
         calibration_point_format=None,
 
         image_width=3072, image_height=2048,
-        min_depth=0.5, max_depth=45.  # Arbitrary values estimated visually, in meters
+        min_depth=0.5, max_depth=25.  # Arbitrary values estimated visually, in meters
+        # min_depth=15., max_depth=20.  # Arbitrary values estimated visually, in meters
     )
 
     HERZJEZU = DatasetInfo(
