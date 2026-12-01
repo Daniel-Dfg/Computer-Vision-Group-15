@@ -40,3 +40,24 @@ class PointCloud(BaseModel):
         scores = camera.compute_precision_scores_batch(self.points, baseline_angle_rad)
         self.precision_scores = scores
         return scores
+
+    def to_ply(self, filepath: str) -> None:
+        """Saves the 3D point cloud to a standard ASCII PLY file.
+        """
+        n_points = len(self.points)
+        with open(filepath, "w", encoding="utf-8") as f:
+            f.write("ply\n")
+            f.write("format ascii 1.0\n")
+            f.write(f"element vertex {n_points}\n")
+            f.write("property float x\n")
+            f.write("property float y\n")
+            f.write("property float z\n")
+            if self.precision_scores is not None and len(self.precision_scores) == n_points:
+                f.write("property float precision_score\n")
+            f.write("end_header\n")
+            for i in range(n_points):
+                pt = self.points[i]
+                if self.precision_scores is not None and len(self.precision_scores) == n_points:
+                    f.write(f"{pt[0]:.6f} {pt[1]:.6f} {pt[2]:.6f} {self.precision_scores[i]:.6f}\n")
+                else:
+                    f.write(f"{pt[0]:.6f} {pt[1]:.6f} {pt[2]:.6f}\n")

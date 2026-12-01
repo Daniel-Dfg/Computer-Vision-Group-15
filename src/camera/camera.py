@@ -68,7 +68,7 @@ class Camera(BaseModel):
         """Computes q(X) precision score for a single 3D point X in world coordinates.
         q(X) = (f * sin(theta)) / ||X - C||
         """
-        distance = float(np.linalg.norm(point_world - self.C))
+        distance = float(np.linalg.norm(point_world - self.C.flatten()))
         if distance == 0:
             return 0.0
         return (self.f * np.sin(baseline_angle_rad)) / distance
