@@ -5,107 +5,89 @@ from depth_estimation.non_uniform_space_sampler import NonUniformSpaceSampler, s
 from image.image_data import ImageData
 from image.image_pair import ImagePair
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 import numpy as np
 import numpy.typing as npt
 
 from skimage.feature import daisy
 
+HALF_PI = np.pi / 2
 
 class DepthEstimator(BaseModel):
     """Class that performs depth estimation for every pixel in a reference image, given a target image
     """
-    ref_image: ImageData
-    target_image: ImageData
-
-    baseline_angle_deg: float = Field(ge=0, le=180)
-    scale_ratio: float = Field(ge=0)
-
     # min and max depth for full depth probability distribution (i.e. not smoothed via neighbors)
-    full_min_depth: float
-    full_max_depth: float
+    full_min_depth: float = Field(gt=0., default=0.5)
+    full_max_depth: float = Field(gt=0., default=25.)
+
+    @model_validator(mode="after")
+    def verify_depth_range(self):
+        if self.full_min_depth > self.full_max_depth:
+            raise ValueError("Maximum depth cannot be less than minimum depth")
+
+        return self
 
     # Distribution smoothness
-    sigma: float
+    sigma: float = Field(gt=0., default=1.)
     # Lowe ratio test threshold
     ratio_threshold: float = Field(ge=0., le=1., default=0.8)
 
-    sampler: NonUniformSpaceSampler
-    ref_daisy: DaisyDescriptor
-    target_daisy: DaisyDescriptor
+    _sampler: NonUniformSpaceSampler
+
+    _ref_daisy: DaisyDescriptor
+    _target_daisy: DaisyDescriptor
+
+    _baseline_angle_deg: float
+    _scale_ratio: float
+
+    _SPARSE_X_POINTS = 50
+    _SPARSE_Y_POINTS = 50
 
     def __init__(self, 
                  image_pair: ImagePair, images: list[ImageData], 
                  resolution: int, min_depth: float, max_depth: float,
                  sigma: float, ratio_threshold: float,
                  daisy_params: DaisyParameters):
-        ref_image = images[image_pair.ref_id]
-        target_image = images[image_pair.target_id]
-
-        sampler = NonUniformSpaceSampler(
-            r = resolution,
-            ref = ref_image.camera,
-            target = target_image.camera,
-        )
-
         super().__init__(
-            ref_image = ref_image,
-            target_image = target_image,
-
-            baseline_angle_deg = image_pair.baseline_angle_deg,
-            scale_ratio = image_pair.scale_ratio,
-
             full_min_depth = min_depth,
             full_max_depth = max_depth,
 
             sigma = sigma,
-            ratio_threshold = ratio_threshold,
-
-            sampler = sampler,
-            ref_daisy = DaisyDescriptor(params=daisy_params.scale(image_pair.scale_ratio)),
-            # ref_daisy = DaisyDescriptor(params=daisy_params),
-            target_daisy = DaisyDescriptor(params=daisy_params)
+            ratio_threshold = ratio_threshold
         )
 
-        self.ref_daisy.set_image(self.ref_image.image)
-        self.target_daisy.set_image(self.target_image.image)
+        self._ref_image = images[image_pair.ref_id]
+        self._target_image = images[image_pair.target_id]
 
-        # self._scikit_ref_daisy = daisy(
-        #     self.ref_image.image, 1,
-        #     int(self.ref_daisy.R), self.ref_daisy.Q,
-        #     self.ref_daisy.H, self.ref_daisy.T
-        # )
-        # self._scikit_target_daisy = daisy(
-        #     self.target_image.image, 1,
-        #     int(self.target_daisy.R), self.target_daisy.Q,
-        #     self.target_daisy.H, self.target_daisy.T
-        # )
+        self._sampler = NonUniformSpaceSampler(
+            r = resolution,
+            ref = self._ref_image.camera,
+            target = self._target_image.camera,
+        )
+
+        self._ref_daisy = DaisyDescriptor(params=daisy_params.scale(image_pair.scale_ratio))
+        self._target_daisy = DaisyDescriptor(params=daisy_params)
+
+        self._ref_daisy.set_image(self._ref_image.image)
+        self._target_daisy.set_image(self._target_image.image)
+
+        self._baseline_angle_deg = image_pair.baseline_angle_deg
+        self._scale_ratio = image_pair.scale_ratio
     
     def _filter_bounds(self, points: npt.NDArray[np.int32]) -> npt.NDArray[np.bool]:
         """Filters out points that don't fit within the given image's bounds
         """
-        dimensions = (self.target_image.image_height, self.target_image.image_width)
-        # dimensions = (self._scikit_target_daisy.shape[0], self._scikit_target_daisy.shape[1])
+        dimensions = (self._target_image.image_height, self._target_image.image_width)
 
         return np.all(np.logical_and(points >= (0, 0), points < dimensions), axis=1)
 
     def _ref_epipolar_angle(self, y: int, x: int) -> np.float64:
-        tx, ty = sample_single(self.ref_image.camera, self.target_image.camera, np.array([x, y, 1.]), self.full_min_depth)[:2]
-        x2, y2 = sample_single(self.target_image.camera, self.ref_image.camera, np.array([tx, ty, 1.]), self.full_max_depth)[:2]
+        cx, cy, _ = self._ref_image.camera.project_world_points(np.array([self._target_image.camera.C]))[0]
+        # tx, ty = sample_single(self._ref_image.camera, self._target_image.camera, np.array([x, y, 1.]), self.full_min_depth)[:2]
+        # x2, y2 = sample_single(self._target_image.camera, self._ref_image.camera, np.array([tx, ty, 1.]), self.full_max_depth)[:2]
 
-        # rc = self.ref_image.camera
-        # tc = self.target_image.camera
-
-        # inv = tc.R @ rc.R.T @ np.linalg.inv(rc.K) @ np.array([x, y, 1.])
-
-        return np.arctan2(y2-y, x2-x)
-
-    def _target_epipolar_angle(self, y: int, x: int) -> np.float64:
-        ry, rx = sample_single(self.target_image.camera, self.ref_image.camera, np.array([y, x, 1.]), self.full_min_depth)[:2]
-        y2, x2 = sample_single(self.ref_image.camera, self.target_image.camera, np.array([ry, rx, 1.]), self.full_max_depth)[:2]
-
-        return np.arctan2(y2-y, x2-x)
+        return np.arctan2(y-cy, x-cx)
 
     @dataclass
     class DepthDistribution:
@@ -121,13 +103,10 @@ class DepthEstimator(BaseModel):
         """Calculates the depth probability distribution at the given pixel (y, x)
         with the given min_ and max_depth
 
-        Returns three arrays (probabilities, points_3d, depths), or None if the point
-        maps to no points in the target image
+        Returns four arrays (probabilities, points_3d, depths, target_points),
+        or None if the point maps to no points in the target image
         """
-        # if y >= self._scikit_ref_daisy.shape[0] or x >= self._scikit_ref_daisy.shape[1]:
-        #     return None
-
-        target_points, points_3d, depths = self.sampler.sample_uniform(np.array([x, y, 1.]), min_depth, max_depth)
+        target_points, points_3d, depths = self._sampler.sample_uniform(np.array([x, y, 1.]), min_depth, max_depth)
         # Filter out points that don't fall within image bounds
         bounds_filter = self._filter_bounds(target_points)
 
@@ -135,25 +114,13 @@ class DepthEstimator(BaseModel):
 
         if target_points.size < 10: return None
 
-        self.ref_daisy.set_descriptor_rotation(self._ref_epipolar_angle(y, x))
+        descriptor_angle = self._ref_epipolar_angle(y, x)
+        self._ref_daisy.set_descriptor_rotation(descriptor_angle)
+        # Epipolar angles are always opposite
+        self._target_daisy.set_descriptor_rotation(-descriptor_angle)
 
-        y1, x1 = target_points[0]
-        y2, x2 = target_points[-1]
-
-        # self.target_daisy.set_descriptor_rotation(np.arctan2(y2-y1, x2-x1))
-        self.target_daisy.set_descriptor_rotation(np.arctan2(y2-y1, x2-x1))
-
-        # print(filtered_target)
-
-        ref_descriptor = self.ref_daisy.get_descriptor_at_point(x, y)
-        target_descriptors = self.target_daisy.get_descriptors_at_points(target_points)
-        # ref_descriptor = self._scikit_ref_daisy[y, x]
-        # target_descriptors = self._scikit_target_daisy[filtered_target[:, 0], filtered_target[:, 1]]
-
-        # print(filtered_target.shape)
-        # print(target_descriptors.shape)
-
-        # daisy()
+        ref_descriptor = self._ref_daisy.get_descriptor_at_point(x, y)
+        target_descriptors = self._target_daisy.get_descriptors_at_points(target_points)
         
         probabilities = np.linalg.norm(ref_descriptor - target_descriptors, axis=1)
         # probabilities = np.exp(-np.linalg.norm(ref_descriptor - target_descriptors, axis=1) / self.sigma)
@@ -163,7 +130,6 @@ class DepthEstimator(BaseModel):
             points_3d[bounds_filter], depths[bounds_filter], 
             target_points
         )
-        # return self.DepthDistribution(probabilities, points_3d[bounds_filter], depths[bounds_filter], filtered_target)
     
 
     def _calculate_most_likely_depth_for_pixel(self,
@@ -181,21 +147,22 @@ class DepthEstimator(BaseModel):
         # print("lowe ratio:", dist.probabilities[first] / dist.probabilities[second])
         # print("dists:", dist.probabilities[first], dist.probabilities[second])
 
-        # Non-max suppression
+        # -- Non-max suppression -- #
+
         # temp_first = np.argmin(dist.probabilities)
         # temp_first_value = dist.probabilities[temp_first]
-        # r = int(np.floor(self.target_daisy.descriptor_size / self.sampler.r))
+
+        # r = int(np.floor(self._target_daisy.descriptor_size / self._sampler.r))
+
         # dist.probabilities[max(0, temp_first-r) : min(len(dist.probabilities), temp_first+r+1)] = np.nan
         # dist.probabilities[temp_first] = temp_first_value
+
+        # -- Confidence filtering -- #
 
         first, second = np.argpartition(dist.probabilities, 2)[:2]
 
         if dist.probabilities[first] / dist.probabilities[second] <= self.ratio_threshold:
         # if dist.probabilities[first] / dist.probabilities[second] >= self.ratio_threshold:
-            # if dist.probabilities[first] / dist.probabilities[second] > 1.0:
-            # print(f"first: {first}, second: {second}")
-            # print(f"first prob: {probabilities[first]}, second prob: {probabilities[second]}")
-            # print(f"max prob: {np.max(probabilities)}")
             return (dist.depths[first], dist.points_3d[first], dist.target_points[first]) # type: ignore
         else:
             return None
@@ -208,7 +175,7 @@ class DepthEstimator(BaseModel):
 
         Returns a list of empty neighbors (for breadth-first filling).
         """
-        h, w = self.ref_image.image.shape
+        h, w = self._ref_image.image.shape
 
         empty_neighbors: list[tuple[int, int, float, float]] = []
 
@@ -216,7 +183,6 @@ class DepthEstimator(BaseModel):
             # If depth is already calculated here, skip it
             if not np.isneginf(depths[y, x]) and not np.isnan(depths[y, x]): continue
 
-            # print(f"Processing ({x}, {y})")
             likely = self._calculate_most_likely_depth_for_pixel(y, x, min_d, max_d)
 
             if likely is not None:
@@ -230,6 +196,7 @@ class DepthEstimator(BaseModel):
                     ny = y+dy; nx = x+dx
 
                     if ny >= 0 and ny < h and nx >= 0 and nx < w:
+                        # Smoothed search
                         empty_neighbors.append((ny, nx, max(depth-2.5, min_d), min(depth+2.5, max_d)))
             else:
                 depths[y, x] = np.nan
@@ -239,19 +206,17 @@ class DepthEstimator(BaseModel):
     def estimate_depth(self) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
         """Estimates depth for every point in the reference image
         """
-        depths = np.empty_like(self.ref_image.image, dtype=np.float64)
-        depths.fill(-np.inf)
-        points_3d = np.empty(self.ref_image.image.shape + (3,))
-        points_3d.fill(-np.inf)
-        target_points = np.empty(self.ref_image.image.shape + (2,))
-        target_points.fill(-np.inf)
+        depths = np.full_like(self._ref_image.image, -np.inf, dtype=np.float64)
+        points_3d = np.full(self._ref_image.image.shape + (3,), -np.inf, dtype=np.float64)
+        target_points = np.full(self._ref_image.image.shape + (2,), -np.inf, dtype=np.float64)
 
-        # --- 1. Compute full probability distribution for sparse points ---- #
+        # --- 1. Start with full probability distribution for sparse points ---- #
 
-        SPARSENESS = 4
+        X_SPARSE = self._ref_image.image_width // self._SPARSE_X_POINTS
+        Y_SPARSE = self._ref_image.image_height // self._SPARSE_Y_POINTS
 
-        xs = range(SPARSENESS, self.ref_image.image_width - SPARSENESS, SPARSENESS)
-        ys = range(SPARSENESS, self.ref_image.image_height - SPARSENESS, SPARSENESS)
+        xs = range(X_SPARSE, self._ref_image.image_width - X_SPARSE, X_SPARSE)
+        ys = range(Y_SPARSE, self._ref_image.image_height - Y_SPARSE, Y_SPARSE)
 
         unprocessed_points = [(y, x, self.full_min_depth, self.full_max_depth) for y in ys for x in xs]
 
@@ -260,18 +225,9 @@ class DepthEstimator(BaseModel):
         while len(unprocessed_points) > 0:
             unprocessed_points = self._estimate_depths_at(unprocessed_points, depths, points_3d, target_points)
 
-        # print("Total points:", total_points)
-        # print("Ratio:", total_points / self.ref_image.image_width / self.ref_image.image_height)
-
         found_points = np.logical_not(np.logical_or(np.isnan(depths), np.isneginf(depths)))
-
-        print((depths[found_points]))
-
-        # return depths[found_points], points_3d[found_points], target_points[found_points]
+        
         return depths[found_points], points_3d[found_points]
-
-
-
 
 def test():
     from image.dataset import Datasets
@@ -282,9 +238,9 @@ def test():
     import matplotlib.pyplot as plt
     from pycolormap_2d import ColorMap2DCubeDiagonal
 
-    import cv2 as cv
+    # import cv2 as cv
 
-    ds = Datasets.BLENDER_SCENE
+    ds = Datasets.FOUNTAIN
 
     ims = load_images_from_dataset(ds)
     p = ImagePairer(MIN_DEPTH=ds.min_depth, MAX_DEPTH=ds.max_depth)
@@ -306,12 +262,29 @@ def test():
     for pair in pairs:
         est = DepthEstimator(pair, ims, 8, ds.min_depth, ds.max_depth, 1., 0.8, DaisyParameters(R=8, Q=2, T=4, H=4))
 
+        print(f"Pair {pair.ref_id}<->{pair.target_id}")
+        print("Old ref:", est._ref_epipolar_angle(1000, 1000))
+        print("New ref:", est._ref_epipolar_angle(1000, 1000))
+
+        target_points, points_3d, depths = est._sampler.sample_uniform(np.array([1000, 1000, 1.]), 0.5, 25.)
+
+        y1, x1 = target_points[0]
+        y2, x2 = target_points[-1]
+
+        print("Old target:", np.arctan2(y2-y1, x2-x1))
+        # print(est._ref_epipolar_angle2(1000, 1000))
+        # print(est._target_epipolar_angle2(1000, 1000))
+        # print(est._target_epipolar_angle(1000, 1000))
+
+        # print(est._baseline_angle_deg)
+
         _, p3d = est.estimate_depth()
 
         # res = np.concat((res, p3d), axis=0)
         # print(res.shape)
         # res.append(np.unique(p3d, axis=0))
         res.append(p3d)
+        print("Points:", p3d.shape[0])
 
     fig = plt.figure()
     ax = fig.add_subplot(projection='3d')
@@ -325,7 +298,7 @@ def test():
     for i, p in enumerate(res):
         # if i != 0:continue
         print(f"Pair {pairs[i].ref_id}<->{pairs[i].target_id}: {p.shape[0]} points")
-        ax.scatter(p[:, 0], p[:, 1], p[:, 2], label=f"Pair {pairs[i].ref_id}<->{pairs[i].target_id}", marker=".")
+        ax.scatter(p[::1000, 0], p[::1000, 1], p[::1000, 2], label=f"Pair {pairs[i].ref_id}<->{pairs[i].target_id}", marker=".") # type: ignore
 
     ax.legend()
     # aa_sc, j_sc = est.estimate_depth(True)

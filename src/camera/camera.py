@@ -55,7 +55,7 @@ class Camera(BaseModel):
 
     def __init__(self, id: int, K: NDArray[np.float64], R: NDArray[np.float64], t: NDArray[np.float64], distortion_coeffs: NDArray[np.float64], ext_format: ExtFormat):
         c2w = ext_format == self.ExtFormat.CAM_TO_WORLD
-        w2c_C = (-R.T @ t)  # The camera center if the data is WORLD_TO_CAM (this is t if the data is CAM_TO_WORLD)
+        w2c_C = (-R.T @ t)  # This is C if the data is WORLD_TO_CAM, and t if the data is CAM_TO_WORLD)
 
         super().__init__(
             id = id, 
@@ -70,12 +70,6 @@ class Camera(BaseModel):
 
             inv_K = np.linalg.inv(K)
         )
-
-        # Camera center in world coordinates
-        # self.C = -R.T @ t
-        # # Image center (in image coordinates, of course)
-        # self.principal_point = K[0:2, 2]
-        # self.focal_lengths = np.array([K[0, 0], K[1, 1]])
 
     # Made these cause I thought we'd need them, in the end didn't use them.
     # Keeping them for now just in case.
@@ -137,17 +131,12 @@ class Camera(BaseModel):
 
         projected = (self.K @ distorted.T).T
 
-        
-
         return projected
-        # return projected * (-1., -1., 0.)
 
     def project_world_points(self, points: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
         """Projects a set of 3D world points onto the 2D image plane
         """
         camera_points = (self.R @ points.T + self.t).T
-
-        # print(camera_points)
 
         return self.project_camera_points(camera_points)
 

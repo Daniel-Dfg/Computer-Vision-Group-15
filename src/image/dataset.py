@@ -113,8 +113,8 @@ class Datasets:
         image_width=1024,
         image_height=1024,
 
-        min_depth=3,
-        max_depth=8
-        # min_depth=0.5,
-        # max_depth=25.
+        # min_depth=3,
+        # max_depth=8
+        min_depth=0.5,
+        max_depth=25.
     )
