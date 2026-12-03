@@ -166,3 +166,4 @@ cython_debug/
 data/*
 !data/home_made
 *.blend1
+*.ply
