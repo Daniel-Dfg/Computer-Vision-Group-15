@@ -348,6 +348,10 @@ def test_uniform_sampling():
 
 if __name__ == "__main__":
     # cam1 = Camera(0, )
-    from depth_estimation.depth_estimator import test as depth_est_test
+    # from depth_estimation.depth_estimator import test as depth_est_test
 
-    depth_est_test()
+    # depth_est_test()
+
+    from depth_estimation.depth_estimator import test
+
+    test()

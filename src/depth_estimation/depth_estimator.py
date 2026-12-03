@@ -70,12 +70,23 @@ class DepthEstimator(BaseModel):
 
         self.ref_daisy.set_image(self.ref_image.image)
         self.target_daisy.set_image(self.target_image.image)
+
+        # self._scikit_ref_daisy = daisy(
+        #     self.ref_image.image, 1,
+        #     int(self.ref_daisy.R), self.ref_daisy.Q,
+        #     self.ref_daisy.H, self.ref_daisy.T
+        # )
+        # self._scikit_target_daisy = daisy(
+        #     self.target_image.image, 1,
+        #     int(self.target_daisy.R), self.target_daisy.Q,
+        #     self.target_daisy.H, self.target_daisy.T
+        # )
     
     def _filter_bounds(self, points: npt.NDArray[np.int32]) -> npt.NDArray[np.bool]:
         """Filters out points that don't fit within the given image's bounds
         """
         dimensions = (self.target_image.image_height, self.target_image.image_width)
-        # dimensions = (self._rd.shape[0], self._rd.shape[1])
+        # dimensions = (self._scikit_target_daisy.shape[0], self._scikit_target_daisy.shape[1])
 
         return np.all(np.logical_and(points >= (0, 0), points < dimensions), axis=1)
 
@@ -113,13 +124,16 @@ class DepthEstimator(BaseModel):
         Returns three arrays (probabilities, points_3d, depths), or None if the point
         maps to no points in the target image
         """
+        # if y >= self._scikit_ref_daisy.shape[0] or x >= self._scikit_ref_daisy.shape[1]:
+        #     return None
+
         target_points, points_3d, depths = self.sampler.sample_uniform(np.array([x, y, 1.]), min_depth, max_depth)
         # Filter out points that don't fall within image bounds
         bounds_filter = self._filter_bounds(target_points)
 
-        filtered_target = target_points[bounds_filter]
+        target_points = target_points[bounds_filter]
 
-        if filtered_target.size < 10: return None
+        if target_points.size < 10: return None
 
         self.ref_daisy.set_descriptor_rotation(self._ref_epipolar_angle(y, x))
 
@@ -132,12 +146,23 @@ class DepthEstimator(BaseModel):
         # print(filtered_target)
 
         ref_descriptor = self.ref_daisy.get_descriptor_at_point(x, y)
-        target_descriptors = self.target_daisy.get_descriptors_at_points(filtered_target)
+        target_descriptors = self.target_daisy.get_descriptors_at_points(target_points)
+        # ref_descriptor = self._scikit_ref_daisy[y, x]
+        # target_descriptors = self._scikit_target_daisy[filtered_target[:, 0], filtered_target[:, 1]]
+
+        # print(filtered_target.shape)
+        # print(target_descriptors.shape)
+
+        # daisy()
         
         probabilities = np.linalg.norm(ref_descriptor - target_descriptors, axis=1)
         # probabilities = np.exp(-np.linalg.norm(ref_descriptor - target_descriptors, axis=1) / self.sigma)
 
-        return self.DepthDistribution(probabilities, points_3d, depths, filtered_target)
+        return self.DepthDistribution(
+            probabilities, 
+            points_3d[bounds_filter], depths[bounds_filter], 
+            target_points
+        )
         # return self.DepthDistribution(probabilities, points_3d[bounds_filter], depths[bounds_filter], filtered_target)
     
 
@@ -186,12 +211,10 @@ class DepthEstimator(BaseModel):
         h, w = self.ref_image.image.shape
 
         empty_neighbors: list[tuple[int, int, float, float]] = []
-        i = 0
 
         for y, x, min_d, max_d in points:
             # If depth is already calculated here, skip it
-            if not np.isneginf(depths[y, x]): continue
-            i = i+1
+            if not np.isneginf(depths[y, x]) and not np.isnan(depths[y, x]): continue
 
             # print(f"Processing ({x}, {y})")
             likely = self._calculate_most_likely_depth_for_pixel(y, x, min_d, max_d)
@@ -211,7 +234,7 @@ class DepthEstimator(BaseModel):
             else:
                 depths[y, x] = np.nan
 
-        return empty_neighbors, i
+        return empty_neighbors
 
     def estimate_depth(self) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
         """Estimates depth for every point in the reference image
@@ -225,7 +248,7 @@ class DepthEstimator(BaseModel):
 
         # --- 1. Compute full probability distribution for sparse points ---- #
 
-        SPARSENESS = 50
+        SPARSENESS = 4
 
         xs = range(SPARSENESS, self.ref_image.image_width - SPARSENESS, SPARSENESS)
         ys = range(SPARSENESS, self.ref_image.image_height - SPARSENESS, SPARSENESS)
@@ -234,21 +257,19 @@ class DepthEstimator(BaseModel):
 
         # --- 2. Compute smoothed probability distribution for neighbors ---- #
 
-        total_points = 0
-
         while len(unprocessed_points) > 0:
-            print("Acc points:", total_points)
-            
-            unprocessed_points, i = self._estimate_depths_at(unprocessed_points, depths, points_3d, target_points)
-            total_points = total_points + i
+            unprocessed_points = self._estimate_depths_at(unprocessed_points, depths, points_3d, target_points)
 
-        print("Total points:", total_points)
-        print("Ratio:", total_points / self.ref_image.image_width / self.ref_image.image_height)
+        # print("Total points:", total_points)
+        # print("Ratio:", total_points / self.ref_image.image_width / self.ref_image.image_height)
 
-        found_points = np.logical_not(np.isnan(depths))
+        found_points = np.logical_not(np.logical_or(np.isnan(depths), np.isneginf(depths)))
+
+        print((depths[found_points]))
 
         # return depths[found_points], points_3d[found_points], target_points[found_points]
         return depths[found_points], points_3d[found_points]
+
 
 
 
@@ -263,45 +284,73 @@ def test():
 
     import cv2 as cv
 
-    ds = Datasets.FOUNTAIN
+    ds = Datasets.BLENDER_SCENE
 
     ims = load_images_from_dataset(ds)
     p = ImagePairer(MIN_DEPTH=ds.min_depth, MAX_DEPTH=ds.max_depth)
     pairs = p.pair(ims)
 
-    pair = pairs[0]
+    # pair = pairs[0]
 
-    im1 = ims[id1:=pair.ref_id]
-    im2 = ims[id2:=pair.target_id]
+    # im1 = ims[id1:=pair.ref_id]
+    # im2 = ims[id2:=pair.target_id]
 
-    print(pair.scale_ratio)
+    # print(pair.scale_ratio)
 
-    est = DepthEstimator(pair, ims, 8, ds.min_depth, ds.max_depth, 1., 0.8, DaisyParameters(R=8, Q=2, T=4, H=4))
+    # est = DepthEstimator(pair, ims, 8, ds.min_depth, ds.max_depth, 1., 0.8, DaisyParameters(R=8, Q=2, T=4, H=4))
 
-    d, p3d = est.estimate_depth()
+    # d, p3d = est.estimate_depth()
+
+    res: list[npt.NDArray[np.float64]] = []
+
+    for pair in pairs:
+        est = DepthEstimator(pair, ims, 8, ds.min_depth, ds.max_depth, 1., 0.8, DaisyParameters(R=8, Q=2, T=4, H=4))
+
+        _, p3d = est.estimate_depth()
+
+        # res = np.concat((res, p3d), axis=0)
+        # print(res.shape)
+        # res.append(np.unique(p3d, axis=0))
+        res.append(p3d)
+
+    fig = plt.figure()
+    ax = fig.add_subplot(projection='3d')
+
+    print("Total points:", sum(p.shape[0] for p in res))
+
+    ax.set_xlabel('X Label')
+    ax.set_ylabel('Y Label')
+    ax.set_zlabel('Z Label')
+
+    for i, p in enumerate(res):
+        # if i != 0:continue
+        print(f"Pair {pairs[i].ref_id}<->{pairs[i].target_id}: {p.shape[0]} points")
+        ax.scatter(p[:, 0], p[:, 1], p[:, 2], label=f"Pair {pairs[i].ref_id}<->{pairs[i].target_id}", marker=".")
+
+    ax.legend()
     # aa_sc, j_sc = est.estimate_depth(True)
     
-    _, axes = plt.subplots(1, 3)
-    # _, axes = plt.subplots(2, 2)
-    axes = axes.flatten()
+    # _, axes = plt.subplots(1, 3)
+    # # _, axes = plt.subplots(2, 2)
+    # axes = axes.flatten()
 
-    axes[0].imshow(im1.image, cmap="gray")
-    axes[0].title.set_text(f"image {id1}")
-    axes[1].imshow(im2.image, cmap="gray")
-    axes[1].title.set_text(f"image {id2}")
-    # axes[2].imshow(im1.image, cmap="gray")
-    # axes[2].title.set_text(f"image {id1} (scikit)")
-    # axes[3].imshow(im2.image, cmap="gray")
-    # axes[3].title.set_text(f"image {id2} (scikit)")
+    # axes[0].imshow(im1.image, cmap="gray")
+    # axes[0].title.set_text(f"image {id1}")
+    # axes[1].imshow(im2.image, cmap="gray")
+    # axes[1].title.set_text(f"image {id2}")
+    # # axes[2].imshow(im1.image, cmap="gray")
+    # # axes[2].title.set_text(f"image {id1} (scikit)")
+    # # axes[3].imshow(im2.image, cmap="gray")
+    # # axes[3].title.set_text(f"image {id2} (scikit)")
 
-    # x = 500; y = 750
-    # dist = est._calculate_distribution_for_pixel(x, y, ds.min_depth, ds.max_depth)
+    # # x = 500; y = 750
+    # # dist = est._calculate_distribution_for_pixel(x, y, ds.min_depth, ds.max_depth)
 
-    # assert(dist is not None)
+    # # assert(dist is not None)
 
-    # axes[2].title.set_text("dists")
+    # # axes[2].title.set_text("dists")
 
-    cm = ColorMap2DCubeDiagonal(range_x=(0, ds.image_width), range_y=(0, ds.image_height))
+    # cm = ColorMap2DCubeDiagonal(range_x=(0, ds.image_width), range_y=(0, ds.image_height))
 
 
     # axes[0].plot(x, y, color=cm(x, y)/255, marker=".")

@@ -167,7 +167,11 @@ class DaisyDescriptor(BaseModel):
 
         descriptor = descriptor.flatten()
 
-        return descriptor / np.sum(descriptor)  # Normalize entire descriptor
+        # Normalize entire descriptor
+        if (descriptor_sum := np.sum(descriptor)) == 0:
+            return descriptor
+        else:
+            return descriptor / descriptor_sum
 
     def get_descriptors_at_points(self, points: npt.NDArray) -> npt.NDArray[np.float64]:
         """Calculates descriptors for every point in the given array.
