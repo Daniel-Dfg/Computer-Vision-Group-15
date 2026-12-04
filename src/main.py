@@ -30,14 +30,14 @@ def test_compare():
     calib1 = PointCloud.from_ppm(f"./data/{dataset}/rdimage.00{id1}.ppm.3Dpoints")
     calib2 = PointCloud.from_ppm(f"./data/{dataset}/rdimage.00{id2}.ppm.3Dpoints")
 
-    pairer = ImagePairer(MIN_DEPTH=0.5, MAX_DEPTH=150., SCREEN_WIDTH=3072, SCREEN_HEIGHT=2048)
+    pairer = ImagePairer(MIN_DEPTH=0.5, MAX_DEPTH=150.)
 
     # if calib:
-    im1c = ImageData(f"./data/{dataset}/rdimage.00{id1}.ppm", cam1, calib1)
-    im2c = ImageData(f"./data/{dataset}/rdimage.00{id2}.ppm", cam2, calib2)
+    im1c = ImageData(f"./data/{dataset}/rdimage.00{id1}.ppm", 3072, 2048, cam1, calib1)
+    im2c = ImageData(f"./data/{dataset}/rdimage.00{id2}.ppm", 3072, 2048, cam2, calib2)
     # else:
-    im1 = ImageData(f"./data/{dataset}/rdimage.00{id1}.ppm", cam1)
-    im2 = ImageData(f"./data/{dataset}/rdimage.00{id2}.ppm", cam2)
+    im1 = ImageData(f"./data/{dataset}/rdimage.00{id1}.ppm", 3072, 2048, cam1)
+    im2 = ImageData(f"./data/{dataset}/rdimage.00{id2}.ppm", 3072, 2048, cam2)
 
 
     print(f"Comparing {id1} and {id2}")
@@ -84,7 +84,7 @@ def test_compare():
 
     ray_size = 100.
 
-    dir1 = np.asarray([cam1.C.flat, cam1.C.flat + cam1.principal_ray_direction() * ray_size])
+    dir1 = np.asarray([cam1.C, cam1.C + cam1.principal_ray_direction() * ray_size])
     # dir2 = np.asarray([cam2.C.flat, cam2.C.flat + cam2.principal_ray_direction() * ray_size])
 
     ax.plot(dir1[:, 0], dir1[:, 1], dir1[:, 2], color="orange")   
@@ -226,7 +226,7 @@ def test_pairing():
 
     # Pairing
 
-    pairer = ImagePairer(MIN_DEPTH=ds.min_depth, MAX_DEPTH=ds.max_depth, SCREEN_WIDTH=ds.image_width, SCREEN_HEIGHT=ds.image_height)
+    pairer = ImagePairer(MIN_DEPTH=ds.min_depth, MAX_DEPTH=ds.max_depth)
 
     # print("Baseline angle:", pairer.compute_baseline_angle(im1, im2))
     # print("Baseline angle (calibration points):", pairer.compute_baseline_angle(im1c, im2c))
@@ -248,11 +248,12 @@ def test_uniform_sampling():
     id1, id2 = 0, 2
     im1, im2 = images[id1], images[id2]  # Images that would be paired by the pairer
 
-    p = np.array([200., 200., 1.])
+    p = np.array([1000., 200., 1.])
 
-    sampler = NonUniformSpaceSampler(r=1, ref=im1.camera, target=im2.camera, point_location=p, depth_min=ds.min_depth, depth_max=ds.max_depth)
+    sampler = NonUniformSpaceSampler(r=1, ref=im1.camera, target=im2.camera)
 
-    points = sampler.sample()
+    us = sampler.sample_uniform(p, ds.min_depth, ds.max_depth)
+    points = us.image_points
 
     # fig = plt.figure()
     # ax = fig.add_subplot(projection="3d")
@@ -262,7 +263,7 @@ def test_uniform_sampling():
     mat = im1.camera.R.T @ np.linalg.inv(im1.camera.K) @ p
     # dirs = mat[:,np.newaxis] * np.linspace(ds.min_depth, ds.max_depth)
     dirs = mat[:,np.newaxis] * np.array([ds.min_depth, ds.max_depth])
-    pts = dirs.T + im1.camera.C.flatten()
+    pts = dirs.T + im1.camera.C
 
     # plot_points(pts, ax, color="blue")
 
@@ -292,7 +293,7 @@ def test_uniform_sampling():
     mat = im1.camera.R.T @ np.linalg.inv(im1.camera.K) @ p
     # dirs = mat[:,np.newaxis] * np.linspace(ds.min_depth, ds.max_depth)
     dirs = mat[:,np.newaxis] * np.array([ds.min_depth, ds.max_depth])
-    pts = dirs.T + im1.camera.C.flatten()
+    pts = dirs.T + im1.camera.C
 
     # plot_points(pts, ax, color="blue")
 
@@ -348,4 +349,10 @@ def test_uniform_sampling():
 
 if __name__ == "__main__":
     # cam1 = Camera(0, )
-    test_uniform_sampling()
+    # from depth_estimation.depth_estimator import test as depth_est_test
+
+    # depth_est_test()
+
+    from depth_estimation.depth_estimator import test
+
+    test()

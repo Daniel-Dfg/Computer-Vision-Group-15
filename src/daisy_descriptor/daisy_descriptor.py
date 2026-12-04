@@ -7,12 +7,26 @@ import numpy as np
 import numpy.typing as npt
 from scipy import ndimage
 
-class DaisyDescriptor(BaseModel):
-    
+class DaisyParameters(BaseModel):
+    """Parameters for the DAISY descriptor
+    """
     R: float = Field(gt=0, default=8)   # Descriptor radius
     Q: int = Field(ge=1, default=2)     # Radius quantization
     T: int = Field(ge=1, default=4)     # Angle quantization
     H: int = Field(ge=1, default=4)     # Histogram bins (number of orientation maps)
+
+    def scale(self, scale: float) -> "DaisyParameters":
+        new_params = self.model_copy()
+        new_params.R = new_params.R * scale
+
+        return new_params
+class DaisyDescriptor(BaseModel):
+    R: float = Field(gt=0, default=8)   # Descriptor radius
+    Q: int = Field(ge=1, default=2)     # Radius quantization
+    T: int = Field(ge=1, default=4)     # Angle quantization
+    H: int = Field(ge=1, default=4)     # Histogram bins (number of orientation maps)
+
+    descriptor_size: int = Field(gt=0, default=8)
 
     def _calculate_grid_points(self) -> npt.NDArray[np.float64]:
         """Calculates sampling points relative to descriptor center
@@ -40,8 +54,12 @@ class DaisyDescriptor(BaseModel):
         # Make sure our data types are signed... *cough* totally didn't make that mistake *cough*
         signed_image = self._image.astype(np.float64)
 
-        dx = ndimage.convolve1d(signed_image, [1, 0, -1], axis=1)
-        dy = ndimage.convolve1d(signed_image, [1, 0, -1], axis=0)
+        # dx = ndimage.convolve1d(signed_image, [1, 0, -1], axis=1)
+        # dy = ndimage.convolve1d(signed_image, [1, 0, -1], axis=0)
+        dx = np.zeros_like(signed_image)
+        dy = np.zeros_like(signed_image)
+        dx[:, :-1] = np.diff(signed_image, n=1, axis=1)
+        dy[:-1, :] = np.diff(signed_image, n=1, axis=0)
 
         for hq in range(self.H):
             theta = (float(hq) / self.H) * 2*np.pi
@@ -49,7 +67,17 @@ class DaisyDescriptor(BaseModel):
             g = np.cos(theta) * dx + np.sin(theta) * dy
             g[g < 0] = 0
 
-            orientation_maps[hq] = g
+            orientation_maps[hq, :, :] = g
+        # magnitudes = np.sqrt(dx * dx + dy * dy)
+        # orientations = np.arctan2(dy, dx)
+
+        # k = self.H / np.pi
+
+        # for hq in range(self.H):
+        #     theta = (float(hq) / self.H) * 2*np.pi
+
+        #     orientation_maps[hq, :, :] = np.exp(k * np.cos(orientations - theta))
+        #     orientation_maps[hq, :, :] = orientation_maps[hq, :, :] * magnitudes
 
         return orientation_maps
 
@@ -67,16 +95,21 @@ class DaisyDescriptor(BaseModel):
         # This is mostly for the batch descriptor calculations
         convolved = np.empty((self.Q, self.H, h + descriptor_size*2, w + descriptor_size*2))
 
-        sigmas = [(float(rq + 1) / (2*self.Q)) * self.R for rq in range(self.Q)]
+        sigmas = [(float(rq + 1) / float(2*self.Q)) * self.R for rq in range(self.Q)]
 
         last_blurred = ndimage.gaussian_filter(self._orientation_maps, (0, sigmas[0], sigmas[0]))
         convolved[0] = np.pad(last_blurred, ((0, 0), (descriptor_size, descriptor_size), (descriptor_size, descriptor_size)), constant_values=0)
 
         for rq in range(1, self.Q):
             sigma = np.sqrt(sigmas[rq] * sigmas[rq] - sigmas[rq-1] * sigmas[rq-1])
+            # for hq in range(self.H):
+            #     last_blurred = ndimage.gaussian_filter(self._orientation_maps[hq], sigmas[rq])
+            # sigma = sigmas[rq]
             
+            # last_blurred = ndimage.gaussian_filter(self._orientation_maps, (0, sigma, sigma))
             last_blurred = ndimage.gaussian_filter(last_blurred, (0, sigma, sigma))
-            convolved[rq] = np.pad(last_blurred, ((0, 0), (descriptor_size, descriptor_size), (descriptor_size, descriptor_size)), constant_values=0)
+                # convolved[rq, hq, :, :] = np.pad(last_blurred, ((descriptor_size, descriptor_size), (descriptor_size, descriptor_size)), constant_values=0)
+            convolved[rq, :, :, :] = np.pad(last_blurred, ((0, 0), (descriptor_size, descriptor_size), (descriptor_size, descriptor_size)), constant_values=0)
 
         # t2 = time.time_ns()
 
@@ -84,13 +117,14 @@ class DaisyDescriptor(BaseModel):
 
         return convolved
 
-    def __init__(self, R: float, Q: int, T: int, H: int):
-        super().__init__(R=R, Q=Q, T=T, H=H)
+    def __init__(self, params: DaisyParameters):
+        super().__init__(R=params.R, Q=params.Q, T=params.T, H=params.H)
 
         # In format (y, x)
         self._grid_point_count = self.Q * self.T + 1
         self._grid_points = self._calculate_grid_points()
-        self._descriptor_size = int(np.ceil(self.R))
+
+        self.descriptor_size = int(np.ceil(self.R))
 
         # Initialize rotation to 0 rad
         self.set_descriptor_rotation(0.)
@@ -103,7 +137,7 @@ class DaisyDescriptor(BaseModel):
         """
         self._oriented_grid_points = np.empty_like(self._grid_points, dtype=int)
         
-        rotation_matrix = np.array([[np.cos(angle), -np.sin(angle)], [np.sin(angle), np.cos(angle)]])
+        rotation_matrix = np.array([[np.sin(angle), np.cos(angle)], [np.cos(angle), -np.sin(angle)]])
 
         for i in range(self._grid_point_count):
             point = np.round(rotation_matrix @ self._grid_points[i])
@@ -119,7 +153,7 @@ class DaisyDescriptor(BaseModel):
 
         descriptor = np.zeros((self._grid_point_count, self.H))
 
-        offset = np.array([y + self._descriptor_size, x + self._descriptor_size])
+        offset = np.array([y + self.descriptor_size, x + self.descriptor_size])
 
         grid_y, grid_x = self._oriented_grid_points[0] + offset
         descriptor[0] = self._convolved_orientations[0, :, grid_y, grid_x]
@@ -133,7 +167,11 @@ class DaisyDescriptor(BaseModel):
 
         descriptor = descriptor.flatten()
 
-        return descriptor / np.sum(descriptor)  # Normalize entire descriptor
+        # Normalize entire descriptor
+        if (descriptor_sum := np.sum(descriptor)) == 0:
+            return descriptor
+        else:
+            return descriptor / descriptor_sum
 
     def get_descriptors_at_points(self, points: npt.NDArray) -> npt.NDArray[np.float64]:
         """Calculates descriptors for every point in the given array.
@@ -145,7 +183,7 @@ class DaisyDescriptor(BaseModel):
         n_points = points.shape[0]
         descriptors = np.zeros((n_points, self._grid_point_count, self.H))
 
-        offset_points = points + self._descriptor_size
+        offset_points = points + self.descriptor_size
 
         grid_points = self._oriented_grid_points[0] + offset_points
         descriptors[:, 0] = self._convolved_orientations[0, :, grid_points[:, 0], grid_points[:, 1]]
@@ -156,7 +194,7 @@ class DaisyDescriptor(BaseModel):
                 # These are the points at which we get the descriptors
                 grid_points = self._oriented_grid_points[grid_point_index] + offset_points
 
-                descriptors[:, grid_point_index] = self._convolved_orientations[rq, :, grid_points[:, 0], grid_points[:, 1]]
+                descriptors[:, grid_point_index, :] = self._convolved_orientations[rq, :, grid_points[:, 0], grid_points[:, 1]]
 
         descriptors = descriptors.reshape(n_points, -1)
 
@@ -180,10 +218,10 @@ class DaisyDescriptor(BaseModel):
                 grid_point_index = rq * self.T + tq + 1
                 y, x = self._oriented_grid_points[grid_point_index]
 
-                min_y = y + self._descriptor_size
-                max_y = y - self._descriptor_size if y != self._descriptor_size else None
-                min_x = x + self._descriptor_size
-                max_x = x - self._descriptor_size if x != self._descriptor_size else None
+                min_y = y + self.descriptor_size
+                max_y = y - self.descriptor_size if y != self.descriptor_size else None
+                min_x = x + self.descriptor_size
+                max_x = x - self.descriptor_size if x != self.descriptor_size else None
 
                 # H, y, x
                 shifted = self._convolved_orientations[rq, :, min_y:max_y, min_x:max_x]
@@ -210,9 +248,11 @@ if __name__ == "__main__":
     # import imageio
     from PIL import Image
 
-    h = 4
+    import cv2
 
-    d = DaisyDescriptor(R=8, Q=2, T=4, H=h)
+    h = 8
+
+    d = DaisyDescriptor(DaisyParameters(R=8, Q=2, T=4, H=h))
 
     im = np.array(Image.open("./data/rathaus/rdimage.002.ppm").convert("L"))
     d.set_image(im)
@@ -225,6 +265,8 @@ if __name__ == "__main__":
 
     print(desc)
 
+    # cv2.Feature2D.getDefaultName
+
     # print(im)
 
     m = d._convolved_orientations
@@ -236,7 +278,7 @@ if __name__ == "__main__":
     _, axes = plt.subplots(2, h//2)
     axes = axes.flatten()
     for i in range(h):
-        axes[i].imshow(d._orientation_maps[i], cmap="gray", vmin=0, vmax=5)
+        axes[i].imshow(d._convolved_orientations[1, i], cmap="gray", vmin=0, vmax=5)
         axes[i].title.set_text(f"orientation map {i}")
 
     plt.show()

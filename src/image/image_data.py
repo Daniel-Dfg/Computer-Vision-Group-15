@@ -14,13 +14,27 @@ from pydantic import BaseModel
 
 class ImageData(BaseModel):
     path: str
+
+    image_width: int
+    image_height: int
+
     camera: Camera
     calibration_points: PointCloud | None
 
     _image: npt.NDArray[np.uint8] | None
 
-    def __init__(self, path: str, camera: Camera, calibration_points: PointCloud | None = None):
-        super().__init__(path=path, camera=camera, calibration_points=calibration_points, _image=None)
+    def __init__(self, 
+                 path: str, 
+                 image_width: int, image_height: int, 
+                 camera: Camera, 
+                 calibration_points: PointCloud | None = None):
+        super().__init__(
+            path=path, 
+            image_width=image_width, image_height=image_height,
+            camera=camera, 
+            calibration_points=calibration_points, 
+            _image=None
+        )
 
     def camera_center(self) -> npt.NDArray[np.float64]:
         return self.camera.C
@@ -29,19 +43,7 @@ class ImageData(BaseModel):
     def image(self) -> NDArray[np.uint8]:
         return np.array(Image.open(self.path).convert("L"))
 
-    @classmethod
-    def from_epfl_dataset(cls, dataset: str, id: int, use_calibration_points: bool = True) -> "ImageData":
-        """Extracts image data under the EPFL dataset formatting
+    def get_visible_points(self, points: npt.NDArray[np.float64]) -> npt.NDArray[np.bool]:
+        """Gets points that are visible on the camera given the image's size
         """
-        path = f"./data/{dataset}/rdimage.{id:03}.ppm"
-
-        builder = CameraBuilder()
-
-        camera = builder.camera_from_ppm(path + ".camera")
-
-        if use_calibration_points:
-            calibration_points = PointCloud.from_ppm(path + ".3Dpoints")
-        else:
-            calibration_points = None
-
-        return cls(path, camera, calibration_points)
+        return self.camera.get_visible_points(points, self.image_width, self.image_height)

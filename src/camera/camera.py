@@ -14,8 +14,9 @@ class Camera(BaseModel):
     t: NDArray[np.float64]
     distortion_coeffs: NDArray[np.float64]
 
-    C: NDArray[np.float64]
-    principal_point: NDArray[np.float64]
+    C : NDArray[np.float64]
+    principal_point : NDArray[np.float64]
+    inv_K : NDArray[np.float64]
 
     class Config:
         arbitrary_types_allowed = True
@@ -45,24 +46,28 @@ class Camera(BaseModel):
 
     def __init__(self, id: int, K: NDArray[np.float64], R: NDArray[np.float64], t: NDArray[np.float64], distortion_coeffs: NDArray[np.float64], ext_format: ExtFormat):
         c2w = ext_format == self.ExtFormat.CAM_TO_WORLD
-        w2c_C = (-R.T @ t)  # The camera center if the data is WORLD_TO_CAM (this is t if the data is CAM_TO_WORLD)
+        w2c_C = (-R.T @ t)  # This is C if the data is WORLD_TO_CAM, and t if the data is CAM_TO_WORLD)
 
         super().__init__(
-            # Camera center in world coordinates
-            # Image center (in image coordinates, of course)
             id=id,
             K=K,
             R=(R.T if c2w else R),
             t=(w2c_C if c2w else t),
             distortion_coeffs=distortion_coeffs,
-            C=(t if c2w else w2c_C),
-            principal_point=K[0:2, 2]
+
+            # Camera center in world coordinates
+            C = (t if c2w else w2c_C).flatten(),
+            # Image center (in image coordinates)
+            principal_point = K[0:2, 2],
+
+            inv_K = np.linalg.inv(K)
         )
 
     @property
     def f(self) -> float:
         """Returns the mean focal length f = (fx + fy) / 2 in pixels directly from K."""
         return float((self.K[0, 0] + self.K[1, 1]) / 2.0)
+            
 
     def compute_precision_score(self, point_world: npt.NDArray[np.float64], baseline_angle_rad: float) -> float:
         """Computes q(X) precision score for a single 3D point X in world coordinates.
@@ -134,8 +139,6 @@ class Camera(BaseModel):
         """Projects a set of 3D world points onto the 2D image plane
         """
         camera_points = (self.R @ points.T + self.t).T
-
-        # print(camera_points)
 
         return self.project_camera_points(camera_points)
 

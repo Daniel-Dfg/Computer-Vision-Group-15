@@ -17,47 +17,42 @@ class ImagePairer(BaseModel):
     # Depth range of the dataset
     MIN_DEPTH: float = 0.5
     MAX_DEPTH: float = 25.
-    # Image size
-    SCREEN_WIDTH: int
-    SCREEN_HEIGHT: int
 
     # ---- Helpers ---- #
+
     def is_valid_pair(self, pair: ImagePair) -> bool:
         return self._is_valid(pair.baseline_angle_deg, pair.scale_ratio)
 
-    def _get_common_visible_points(self, cam1: Camera, cam2: Camera, points: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
+    def _get_common_visible_points(self, im1: ImageData, im2: ImageData, points: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
         """Filters the given set of 3D world points, keeping only those that are visible
-        from both given cameras
+        on both given images
         """
-        cam1_visible = cam1.get_visible_points(points, self.SCREEN_WIDTH, self.SCREEN_HEIGHT)
-        cam2_visible = cam2.get_visible_points(points, self.SCREEN_WIDTH, self.SCREEN_HEIGHT)
-        return points[np.logical_and(cam1_visible, cam2_visible)]
+        im1_visible = im1.get_visible_points(points)
+        im2_visible = im2.get_visible_points(points)
 
-    def _get_common_visible_calibration_points(self, cam_ref: ImageData, cam_target: ImageData) -> npt.NDArray[np.float64]:
-        """Gets all calibration points of both images that are visible from both associated cameras
+        return points[np.logical_and(im1_visible, im2_visible)]
+
+    def _get_common_visible_calibration_points(self, im1: ImageData, im2: ImageData) -> npt.NDArray[np.float64]:
+        """Gets all calibration points of both images that are visible on both
         """
-        if cam_ref.calibration_points is None or cam_target.calibration_points is None:
+        if im1.calibration_points is None or im2.calibration_points is None:
             raise ValueError("Tried to get common visible calibration points from image with none")
+        
+        calib_points = np.concat((im1.calibration_points.points, im2.calibration_points.points))
 
-        # ref_points = cam_ref.camera.camera_points_to_world_space(cam_ref.calibration_points.points)
-        # target_points = cam_target.camera.camera_points_to_world_space(cam_target.calibration_points.points)
-
-        # calib_points = np.concat((ref_points, target_points))
-        calib_points = np.concat((cam_ref.calibration_points.points, cam_target.calibration_points.points))
-
-        return self._get_common_visible_points(cam_ref.camera, cam_target.camera, calib_points)
+        return self._get_common_visible_points(im1, im2, calib_points)
 
     # ---- Pairing ---- #
 
-    def compute_baseline_angle(self, cam_ref: ImageData, cam_target: ImageData) -> float:
+    def compute_baseline_angle(self, im1: ImageData, im2: ImageData) -> float:
         """Calculates and returns the baseline angle between two images in degrees
         """
         baseline_angle: np.float64
 
-        if cam_ref.calibration_points is not None and cam_target.calibration_points is not None:
-            visible_points = self._get_common_visible_calibration_points(cam_ref, cam_target)
-            to_ref = cam_ref.camera_center().T - visible_points
-            to_target = cam_target.camera_center().T - visible_points
+        if im1.calibration_points is not None and im2.calibration_points is not None:
+            visible_points = self._get_common_visible_calibration_points(im1, im2)
+            to_ref = im1.camera_center().T - visible_points
+            to_target = im2.camera_center().T - visible_points
 
             # Get all angles formed by ref_center->calib_point->target_center
             angles = angle_between_vectorized(to_ref, to_target)
@@ -65,14 +60,14 @@ class ImagePairer(BaseModel):
             # Average them out
             baseline_angle = np.sum(angles) / angles.size
         else:
-            ref_direction = cam_ref.camera.principal_ray_direction()
-            target_direction = cam_target.camera.principal_ray_direction()
+            ref_direction = im1.camera.principal_ray_direction()
+            target_direction = im2.camera.principal_ray_direction()
             baseline_angle = angle_between(ref_direction, target_direction)
 
         return np.rad2deg(baseline_angle)
 
     def compute_scale_ratio(self, 
-                            cam_ref: ImageData, cam_target: ImageData, 
+                            im1: ImageData, im2: ImageData, 
                             min_depth: float, max_depth: float) -> float:
         """
         """
@@ -81,29 +76,21 @@ class ImagePairer(BaseModel):
 
         radius = np.float64((max_depth - min_depth) / 10.)  # Arbitrary, can be changed later
 
-        if cam_ref.calibration_points is not None and cam_target.calibration_points is not None:
-            visible_points = self._get_common_visible_calibration_points(cam_ref, cam_target)
+        if im1.calibration_points is not None and im2.calibration_points is not None:
+            visible_points = self._get_common_visible_calibration_points(im1, im2)
 
             # Project spheres at calibration points
-            ref_radii = cam_ref.camera.project_spheres_at_points(visible_points, radius)
-            target_radii = cam_target.camera.project_spheres_at_points(visible_points, radius)
+            ref_radii = im1.camera.project_spheres_at_points(visible_points, radius)
+            target_radii = im2.camera.project_spheres_at_points(visible_points, radius)
         else:
             # Project spheres at depth center (i.e. center = [x, y, mean_depth], varying x and y)
             # Place spheres in front of first camera, then make sure second camera can see them
             mean_depth = (min_depth + max_depth) / 2.
             offset = radius * 2.
 
-            # ref_space_spheres = np.array([
-            #     [0., 0., mean_depth],
-            #     [-offset, 0., mean_depth], [offset, 0., mean_depth],
-            #     [0., -offset, mean_depth], [0., offset, mean_depth],
-            # ])
-
-            mid1 = ((cam_ref.camera_center() + cam_target.camera_center()) / 2.).flatten()
-            mid2 = mid1 + (cam_ref.camera.principal_ray_direction() + cam_target.camera.principal_ray_direction()) / 2.
+            mid1 = ((im1.camera_center() + im2.camera_center()) / 2.).flatten()
+            mid2 = mid1 + (im1.camera.principal_ray_direction() + im2.camera.principal_ray_direction()) / 2.
             mid_sphere = mid1 + normalize(mid2 - mid1) * mean_depth
-
-            # print(mid_ray)
 
             world_spheres = np.array([
                 mid_sphere,
@@ -111,20 +98,13 @@ class ImagePairer(BaseModel):
                 mid_sphere + (0., -offset, 0.), mid_sphere + (0., offset, 0.)
             ])
 
-            # world_spheres = cam_ref.camera.camera_points_to_world_space(ref_space_spheres)
-            # print(cam_target.camera.principal_ray_direction())
-            visible_spheres = self._get_common_visible_points(cam_ref.camera, cam_target.camera, world_spheres)
+            visible_spheres = self._get_common_visible_points(im1, im2, world_spheres)
             if len(visible_spheres) == 0:
                 # idk what to call this error, so
                 raise RuntimeError("Error in scale ratio sphere placement")
-                # return -1.
 
-            # print(cam_ref.camera.get_visible_points(world_spheres, self.SCREEN_WIDTH, self.SCREEN_HEIGHT))
-            # print(world_spheres)
-            # print(cam_ref.camera.get_visible_points(world_spheres, self.SCREEN_WIDTH, self.SCREEN_HEIGHT))
-
-            ref_radii = cam_ref.camera.project_spheres_at_points(visible_spheres, radius)
-            target_radii = cam_target.camera.project_spheres_at_points(visible_spheres, radius)
+            ref_radii = im1.camera.project_spheres_at_points(visible_spheres, radius)
+            target_radii = im2.camera.project_spheres_at_points(visible_spheres, radius)
 
         ref_avg_radius = np.sum(ref_radii) / ref_radii.size
         target_avg_radius = np.sum(target_radii) / target_radii.size
@@ -156,9 +136,6 @@ class ImagePairer(BaseModel):
                 
                 baseline_angle = self.compute_baseline_angle(im, images[j])
                 scale_ratio = self.compute_scale_ratio(im, images[j], self.MIN_DEPTH, self.MAX_DEPTH)
-
-                # print("Baseline angle:", baseline_angle)
-                # print("Scale ratio:", scale_ratio)
                 
                 if self._is_valid(baseline_angle, scale_ratio):
                     scale_distance = abs(1. - scale_ratio)

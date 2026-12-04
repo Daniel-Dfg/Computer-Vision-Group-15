@@ -32,7 +32,7 @@ def plot_ray(origin: npt.NDArray[np.float64], direction: npt.NDArray[np.float64]
     ax.scatter(_dir[0, 0], _dir[0, 1], _dir[0, 2], **params)
 
 def plot_camera(camera: Camera, id: int, ray_size: float, ax: Axes3D, **params):
-    center = camera.C.flatten()
+    center = camera.C
     # center = camera.t.flatten()
     plot_ray(center, camera.principal_ray_direction(), ray_size, ax, **params)
     # plot_ray(center, camera.R[:, 2], ray_size, ax, **params)
