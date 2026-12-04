@@ -4,13 +4,12 @@ from daisy_descriptor.daisy_descriptor import DaisyDescriptor, DaisyParameters
 from depth_estimation.non_uniform_space_sampler import NonUniformSpaceSampler, sample_single
 from image.image_data import ImageData
 from image.image_pair import ImagePair
+from camera.camera import Camera
 
 from pydantic import BaseModel, Field, model_validator
 
 import numpy as np
 import numpy.typing as npt
-
-from skimage.feature import daisy
 
 HALF_PI = np.pi / 2
 
@@ -82,12 +81,15 @@ class DepthEstimator(BaseModel):
 
         return np.all(np.logical_and(points >= (0, 0), points < dimensions), axis=1)
 
-    def _ref_epipolar_angle(self, y: int, x: int) -> np.float64:
-        cx, cy, _ = self._ref_image.camera.project_world_points(np.array([self._target_image.camera.C]))[0]
-        # tx, ty = sample_single(self._ref_image.camera, self._target_image.camera, np.array([x, y, 1.]), self.full_min_depth)[:2]
-        # x2, y2 = sample_single(self._target_image.camera, self._ref_image.camera, np.array([tx, ty, 1.]), self.full_max_depth)[:2]
+    def _epipolar_angle(self, y: int, x: int, fr: Camera, to: Camera) -> np.float64:
+        cx, cy, _ = fr.project_world_points(np.array([to.C]))[0]
+        
+        angle = np.arctan2(y-cy, x-cx)
 
-        return np.arctan2(y-cy, x-cx)
+        if angle > HALF_PI: angle = angle - np.pi
+        if angle < -HALF_PI: angle = angle + np.pi
+
+        return angle
 
     @dataclass
     class DepthDistribution:
@@ -116,10 +118,14 @@ class DepthEstimator(BaseModel):
 
         if target_points.size < 10: return None
 
-        descriptor_angle = self._ref_epipolar_angle(y, x)
-        self._ref_daisy.set_descriptor_rotation(descriptor_angle)
-        # Epipolar angles are always opposite
-        self._target_daisy.set_descriptor_rotation(-descriptor_angle)
+        # Set descriptor angles following epipolar lines
+
+        ref_angle = self._epipolar_angle(y, x, self._ref_image.camera, self._target_image.camera)
+        self._ref_daisy.set_descriptor_rotation(ref_angle)
+
+        yt, xt = target_points[0]
+        target_angle = self._epipolar_angle(yt, xt, self._target_image.camera, self._ref_image.camera)
+        self._target_daisy.set_descriptor_rotation(target_angle)
 
         ref_descriptor = self._ref_daisy.get_descriptor_at_point(x, y)
         target_descriptors = self._target_daisy.get_descriptors_at_points(target_points)
@@ -265,8 +271,8 @@ def test():
         est = DepthEstimator(pair, ims, 8, ds.min_depth, ds.max_depth, 1., 0.8, DaisyParameters(R=8, Q=2, T=4, H=4))
 
         print(f"Pair {pair.ref_id}<->{pair.target_id}")
-        print("Old ref:", est._ref_epipolar_angle(1000, 1000))
-        print("New ref:", est._ref_epipolar_angle(1000, 1000))
+        print("Ref ref:", est._epipolar_angle(1000, 1000, est._ref_image.camera, est._target_image.camera))
+        # print("New ref:", est._ref_epipolar_angle(1000, 1000))
 
         us = est._sampler.sample_uniform(np.array([1000, 1000, 1.]), 0.5, 25.)
         target_points, points_3d, depths = us.image_points, us.points_3d, us.depths
@@ -274,7 +280,7 @@ def test():
         y1, x1 = target_points[0]
         y2, x2 = target_points[-1]
 
-        print("Old target:", np.arctan2(y2-y1, x2-x1))
+        print("Target:", est._epipolar_angle(y1, x1, est._target_image.camera, est._ref_image.camera))
         # print(est._ref_epipolar_angle2(1000, 1000))
         # print(est._target_epipolar_angle2(1000, 1000))
         # print(est._target_epipolar_angle(1000, 1000))
