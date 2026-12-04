@@ -98,7 +98,7 @@ class Camera(BaseModel):
         This value depends on the distortion coefficients k1...kn, and the distance
         from the point to the principal point.
         """
-        r2 = np.sum(np.square(normalized_point), axis=1)
+        r2 = np.sum(np.square(normalized_point), axis=1, keepdims=True)
         distortion_factor = np.ones_like(r2)
 
         for k in self.distortion_coeffs:
