@@ -130,7 +130,7 @@ class Camera(BaseModel):
         normalized = camera_points / camera_points[:, 2:]
         # print("normalized", normalized)
 
-        radial_distortion_factor = self._radial_distortion_factor(normalized)[:, np.newaxis]
+        radial_distortion_factor = self._radial_distortion_factor(normalized)
         tangential_distortion_factor = np.zeros_like(radial_distortion_factor)
         distorted = normalized * radial_distortion_factor + tangential_distortion_factor
         return (self.K @ distorted.T).T

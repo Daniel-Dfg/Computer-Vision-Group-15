@@ -71,24 +71,18 @@ class ImagePairer(BaseModel):
                             min_depth: float, max_depth: float) -> float:
         """
         """
-        ref_radii: npt.NDArray[np.float64]
-        target_radii: npt.NDArray[np.float64]
-
         radius = np.float64((max_depth - min_depth) / 10.)  # Arbitrary, can be changed later
+        visible_spheres: npt.NDArray[np.float64]
 
         if im1.calibration_points is not None and im2.calibration_points is not None:
-            visible_points = self._get_common_visible_calibration_points(im1, im2)
-
-            # Project spheres at calibration points
-            ref_radii = im1.camera.project_spheres_at_points(visible_points, radius)
-            target_radii = im2.camera.project_spheres_at_points(visible_points, radius)
+            visible_spheres = self._get_common_visible_calibration_points(im1, im2)
         else:
             # Project spheres at depth center (i.e. center = [x, y, mean_depth], varying x and y)
             # Place spheres in front of first camera, then make sure second camera can see them
             mean_depth = (min_depth + max_depth) / 2.
             offset = radius * 2.
 
-            mid1 = ((im1.camera_center() + im2.camera_center()) / 2.).flatten()
+            mid1 = (im1.camera_center() + im2.camera_center()) / 2.
             mid2 = mid1 + (im1.camera.principal_ray_direction() + im2.camera.principal_ray_direction()) / 2.
             mid_sphere = mid1 + normalize(mid2 - mid1) * mean_depth
 
@@ -99,12 +93,13 @@ class ImagePairer(BaseModel):
             ])
 
             visible_spheres = self._get_common_visible_points(im1, im2, world_spheres)
-            if len(visible_spheres) == 0:
-                # idk what to call this error, so
-                raise RuntimeError("Error in scale ratio sphere placement")
 
-            ref_radii = im1.camera.project_spheres_at_points(visible_spheres, radius)
-            target_radii = im2.camera.project_spheres_at_points(visible_spheres, radius)
+        if len(visible_spheres) == 0:
+            return np.nan
+
+        # Project spheres at calibration points
+        ref_radii = im1.camera.project_spheres_at_points(visible_spheres, radius)
+        target_radii = im2.camera.project_spheres_at_points(visible_spheres, radius)
 
         ref_avg_radius = np.sum(ref_radii) / ref_radii.size
         target_avg_radius = np.sum(target_radii) / target_radii.size
@@ -115,7 +110,8 @@ class ImagePairer(BaseModel):
         """Returns true if the given baseline angle and scale ratio are valid for a matchable camera pair
         """
         valid_baseline = baseline_angle >= self.MIN_ANGLE_DEG and baseline_angle <= self.MAX_ANGLE_DEG
-        valid_scale = scale_ratio >= self.MIN_SCALE_RATIO and scale_ratio <= self.MAX_SCALE_RATIO
+        valid_scale = not np.isnan(scale_ratio) and scale_ratio >= self.MIN_SCALE_RATIO and scale_ratio <= self.MAX_SCALE_RATIO
+        
         return valid_baseline and valid_scale
 
     def pair(self, images: list[ImageData]) -> list[ImagePair]:
@@ -139,6 +135,7 @@ class ImagePairer(BaseModel):
                 
                 if self._is_valid(baseline_angle, scale_ratio):
                     scale_distance = abs(1. - scale_ratio)
+
                     if scale_distance < min_scale_distance:
                         best_image = j
                         best_angle = baseline_angle
@@ -147,5 +144,7 @@ class ImagePairer(BaseModel):
 
             if best_image > -1:
                 pairs.append(ImagePair(ref_id=i, target_id=best_image, baseline_angle_deg=best_angle, scale_ratio=best_scale))
+
+                print(f"Paired with {best_image}")
 
         return pairs
