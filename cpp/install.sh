@@ -20,7 +20,7 @@ else
         echo "-- Preset found"
         cmake -S cpp -B cpp/build --preset=vcpkg_env
     else
-        echo "Error: CMake preset 'vcpkg_env' doesn't exist, please create it and provide environment variable VCPKG_PATH"
+        echo "Error: CMake preset 'vcpkg_env' doesn't exist, please create it and provide environment variable VCPKG_ROOT"
         exit 1
     fi
 fi 
