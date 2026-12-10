@@ -7,3 +7,4 @@ typing_extensions==4.16.0
 scipy==1.18.1
 matplotlib==3.11.2
 pillow==13.0.0
+nanobind==3.1.0

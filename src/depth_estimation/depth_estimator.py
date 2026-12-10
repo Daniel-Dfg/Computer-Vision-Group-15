@@ -191,6 +191,8 @@ class DepthEstimator(BaseModel):
             # If depth is already calculated here, skip it
             if not np.isneginf(depths[y, x]) and not np.isnan(depths[y, x]): continue
 
+            print(f":: Processing ({x}, {y})")
+
             likely = self._calculate_most_likely_depth_for_pixel(y, x, min_d, max_d)
 
             if likely is not None:
