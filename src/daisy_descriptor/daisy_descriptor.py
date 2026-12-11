@@ -20,6 +20,7 @@ class DaisyParameters(BaseModel):
         new_params.R = new_params.R * scale
 
         return new_params
+
 class DaisyDescriptor(BaseModel):
     R: float = Field(gt=0, default=8)   # Descriptor radius
     Q: int = Field(ge=1, default=2)     # Radius quantization

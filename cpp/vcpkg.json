@@ -1,5 +1,7 @@
 {
   "dependencies": [
-    "xtensor"
+    "xtensor",
+    "xtensor-blas",
+    "openblas"
   ]
 }

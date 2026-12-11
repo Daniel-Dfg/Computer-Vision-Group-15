@@ -1,14 +1,21 @@
 cmake_minimum_required(VERSION 3.19)
 project(emvs LANGUAGES CXX)
 
+# -- Compilation config -- #
+
 # C++ compiler settings
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_FLAGS "-O2")
 
+set(MODULE_NAME _emvs_module)  # Name of the nanobind module (must be the same as in export.cpp)
+set(INSTALL_DIR cpp_emvs)      # Installation directory (where to put the CPython modules)
+
+# -- nanobind preamble -- #
+
 # nanobind setup
 set(Python_FIND_STRATEGY LOCATION)
-set(Python_FIND_VIRTUALENV FIRST)
+set(Python_FIND_VIRTUALENV ONLY)
 find_package(Python 3.13 REQUIRED
     COMPONENTS          Interpreter Development.Module
     OPTIONAL_COMPONENTS Development.SABIModule
@@ -24,8 +31,6 @@ execute_process(
 list(APPEND CMAKE_PREFIX_PATH "${NB_DIR}")
 find_package(nanobind REQUIRED)
 
-set(MODULE_NAME _emvs_module)
-
 # nanobind bindings
 nanobind_add_module(${MODULE_NAME} "src/export.cpp")
 # Python typing
@@ -38,13 +43,60 @@ nanobind_add_stub(
     DEPENDS ${MODULE_NAME}
 )
 
-# xtensor (requires an active conda environment)
-find_package(xtensor CONFIG REQUIRED)
-target_link_libraries(${MODULE_NAME} PRIVATE xtensor)
+# -- External dependencies -- #
 
-set(INSTALL_DIR cpp_emvs)
+# xtensor (requires a valid vcpkg installation)
+find_package(xtensor CONFIG REQUIRED)
+# xtensor-blas
+find_package(xtensor-blas CONFIG REQUIRED)
+add_definitions(-DHAVE_CBLAS=1)
+# BLAS implementation
+if (WIN32)
+    find_package(OpenBLAS REQUIRED)
+    set(BLAS_LIBRARIES ${CMAKE_INSTALL_PREFIX}${OpenBLAS_LIBRARIES})
+else()
+    find_package(BLAS REQUIRED)
+    find_package(LAPACK REQUIRED)
+endif()
+
+# -- Static libraries -- #
+
+# Directories
+set(DAISY "daisy_descriptor")
+set(XTNB "xtensor_nanobind")
+
+# Linking
+add_library(
+    daisy STATIC
+    "src/${DAISY}/FastDaisySampler.hpp" "src/${DAISY}/FastDaisySampler.cpp"
+    # "src/${DAISY}/nanobind_xtensor.hpp"
+)
+target_compile_options(daisy PRIVATE -Wall -Wextra -Wpedantic)
+target_link_libraries(daisy PRIVATE xtensor xtensor-blas ${BLAS_LIBRARIES} ${LAPACK_LIBRARIES})
+# target_link_libraries(daisy PRIVATE  nanobind)
+
+
+add_library(xtensor_nanobind INTERFACE)
+target_include_directories(xtensor_nanobind INTERFACE "external/${XTNB}")
+target_link_libraries(${MODULE_NAME} PRIVATE xtensor_nanobind)
+
+
+# Link libraries
+target_link_libraries(${MODULE_NAME} PRIVATE xtensor daisy)
+
+# -- Installation -- #
 
 # Install the Python module
 set(CMAKE_INSTALL_PREFIX "../../src")
 install(TARGETS ${MODULE_NAME} DESTINATION ${INSTALL_DIR})
 install(FILES "build/${MODULE_NAME}.pyi" DESTINATION ${INSTALL_DIR})
+install(FILES "build/py.typed" DESTINATION ${INSTALL_DIR})
+
+# -- Testing -- #
+
+# testing
+# add_executable(testing "src/testing.cpp")
+# target_link_libraries(testing PUBLIC xtensor)
+# # target_link_libraries(testing PRIVATE daisy)
+# target_link_libraries(testing PRIVATE daisy)
+# target_include_directories(testing PRIVATE "external/${NBTX} ${NB_DIR}/include")
