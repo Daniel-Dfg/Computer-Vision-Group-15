@@ -23,17 +23,17 @@ std::ostream& operator<<(std::ostream& os, const DaisyParameters &d);
  * @brief Class that samples from a pre-calculated set of DAISY orientation maps
  */
 class FastDaisySampler {
-    double R;
-    size_t Q, T, H;
+    const double R;
+    const size_t Q, T, H;
 
-    size_t descriptor_size;
+    const size_t descriptor_size;
     
-    size_t grid_point_count;
-    xt::xtensor<int, 2> grid_points;
+    const size_t grid_point_count;
+    const xt::xtensor<int, 2> grid_points;
     xt::xtensor<int, 2> oriented_grid_points;
 
-    bool initialized = false;
-    size_t im_h, im_w;
+    // bool initialized = false;
+    // size_t im_h, im_w;
 
     const xt::xtensor<double, 4> maps;
 

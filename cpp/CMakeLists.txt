@@ -62,10 +62,18 @@ endif()
 # -- Static libraries -- #
 
 # Directories
+set(UTIL "util")
 set(DAISY "daisy_descriptor")
+set(CAMERA "camera")
+set(DEPTH "depth_estimation")
 set(XTNB "xtensor_nanobind")
 
 # Linking
+
+add_library(util INTERFACE)
+target_include_directories(util INTERFACE "src/${UTIL}/")
+target_link_libraries(util INTERFACE xtensor)
+
 add_library(
     daisy STATIC
     "src/${DAISY}/FastDaisySampler.hpp" "src/${DAISY}/FastDaisySampler.cpp"
@@ -73,16 +81,35 @@ add_library(
 )
 target_compile_options(daisy PRIVATE -Wall -Wextra -Wpedantic)
 target_link_libraries(daisy PRIVATE xtensor xtensor-blas ${BLAS_LIBRARIES} ${LAPACK_LIBRARIES})
-# target_link_libraries(daisy PRIVATE  nanobind)
 
+add_library(
+    camera STATIC
+    "src/${CAMERA}/XCamera.hpp" "src/${CAMERA}/XCamera.cpp"
+)
+target_compile_options(camera PRIVATE -Wall -Wextra -Wpedantic)
+target_link_libraries(camera PRIVATE util)
+target_include_directories(camera PUBLIC "src/${CAMERA}")
+# target_link_libraries(camera PRIVATE xtensor xtensor-blas ${BLAS_LIBRARIES} ${LAPACK_LIBRARIES})
+
+add_library(
+    depth STATIC
+    "src/${DEPTH}/NonUniformSpaceSampler.hpp" "src/${DEPTH}/NonUniformSpaceSampler.cpp"
+)
+target_compile_options(depth PRIVATE -Wall -Wextra -Wpedantic)
+# target_link_libraries(depth PRIVATE xtensor xtensor-blas ${BLAS_LIBRARIES} ${LAPACK_LIBRARIES})
+target_link_libraries(depth PRIVATE util camera)
+# target_include_directories(depth PUBLIC "src/${CAMERA}")
 
 add_library(xtensor_nanobind INTERFACE)
 target_include_directories(xtensor_nanobind INTERFACE "external/${XTNB}")
-target_link_libraries(${MODULE_NAME} PRIVATE xtensor_nanobind)
 
 
 # Link libraries
-target_link_libraries(${MODULE_NAME} PRIVATE xtensor daisy)
+target_link_libraries(${MODULE_NAME} PUBLIC xtensor xtensor-blas ${BLAS_LIBRARIES} ${LAPACK_LIBRARIES})
+# target_link_libraries(${MODULE_NAME} PUBLIC util camera)
+# target_link_libraries(${MODULE_NAME} PUBLIC camera)
+target_link_libraries(${MODULE_NAME} PUBLIC daisy)
+target_link_libraries(${MODULE_NAME} PRIVATE xtensor_nanobind)
 
 # -- Installation -- #
 
