@@ -110,7 +110,7 @@ target_link_libraries(${MODULE_NAME} PRIVATE xtensor_nanobind util daisy camera 
 # -- Installation -- #
 
 # Install the Python module
-set(CMAKE_INSTALL_PREFIX "../../src")
+set(CMAKE_INSTALL_PREFIX "../../..")
 install(TARGETS ${MODULE_NAME} DESTINATION ${INSTALL_DIR})
 install(FILES "build/${MODULE_NAME}.pyi" DESTINATION ${INSTALL_DIR})
 install(FILES "build/py.typed" DESTINATION ${INSTALL_DIR})

@@ -13,7 +13,7 @@ Compile and install C++ modules by running `bash cpp/install.sh` from the root d
 
 Compilation requires `vcpkg` to resolve dependencies; the installation script therefore needs a path to a valid `vcpkg` installation. The script provides two options:
 1. Pass the path directly into the script via `bash cpp/install.sh --vcpkg-path <PATH_TO_VCPKG>` (for one-time execution)
-2. Create a `CMakeUserPresets.json` in the `cpp` directory with a preset `vcpkg_env` that inherits from `vcpkg_default` and defines the environment variable `VCPKG_ROOT` (permanent solution)
+2. Create a `CMakeUserPresets.json` in the `code/cpp_emvs/cpp` directory with a preset `vcpkg_env` that inherits from `vcpkg_default` and defines the environment variable `VCPKG_ROOT` (permanent solution)
 ```json
 // Example CMakeUserPresets.json file
 {
