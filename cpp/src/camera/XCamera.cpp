@@ -6,9 +6,11 @@
 
 using namespace xt::placeholders;
 
+using xt::linalg::dot;
+
 /* ---- PRIVATE XCamera ---- */
 
-XCamera::XCamera(const Mat3 K, const Mat3 R, const Vec3 t, const Vec3 w2c_C, const Vec3 distortion_coeffs, bool c2w)
+XCamera::XCamera(const Mat3 K, const Mat3 R, const Vec3 t, const Vec3 w2c_C, const std::array<double, 3> distortion_coeffs, bool c2w)
     : K(K), R(c2w ? xt::transpose(R) : R)
     , t(c2w ? w2c_C : t), C(c2w ? t : w2c_C)
     , distortion_coeffs(distortion_coeffs)
@@ -17,9 +19,47 @@ XCamera::XCamera(const Mat3 K, const Mat3 R, const Vec3 t, const Vec3 w2c_C, con
     , inv_K(xt::linalg::inv(K))
 {}
 
+xt::xtensor<double, 1> XCamera::radialDistortionFactor(auto normalized_points) const {
+    // Constantly force evaluation for these two, no laziness here
+    xt::xtensor<double, 1> r2 = xt::sum(xt::square(normalized_points), 1);
+    xt::xtensor<double, 1> distortion_factor = xt::ones_like(r2);
+
+    for (const double &k : distortion_coeffs) {
+        distortion_factor += k * r2;
+        r2 *= r2;
+    }
+
+    return distortion_factor;
+}
+
 /* ---- PUBLIC XCamera ---- */
 
-XCamera::XCamera(const Mat3 K, const Mat3 R, const Vec3 t, const Vec3 distortion_coeffs, bool c2w)
-    : XCamera(K, R, t, xt::linalg::dot(-xt::transpose(R), t), distortion_coeffs, c2w)
+// XCamera::XCamera(const Mat3 K, const Mat3 R, const Vec3 t, const std::array<double, 3> distortion_coeffs, bool c2w)
+//     : XCamera(K, R, t, xt::linalg::dot(-xt::transpose(R), t), distortion_coeffs, c2w)
+// {}
+XCamera::XCamera(const Mat3 K, const Mat3 R, const Vec3 t, const Vec3 C, const std::array<double, 3> distortion_coeffs)
+    : K(K), R(R), t(t), C(C)
+    , distortion_coeffs(distortion_coeffs)
+    , principal_point(xt::view(K, xt::range(_, 2), 2))
+    , principal_ray_direction(xt::row(R, 2))
+    , inv_K(xt::linalg::inv(K))
 {}
 
+xt::xtensor<double, 2> XCamera::projectCameraPoints(const xt::xtensor<double, 2> &points) const {
+    auto normalized = xt::eval(points / xt::col(points, 2));
+
+    // Add axis to keep column
+    auto radial_dist_factor = xt::view(radialDistortionFactor(points), xt::all(), xt::newaxis());
+    // Unimplemented
+    auto tangential_dist_factor = xt::zeros_like(radial_dist_factor);
+
+    auto distorted = normalized * radial_dist_factor + tangential_dist_factor;
+
+    return xt::transpose(dot(K, xt::transpose(distorted)));
+}
+
+xt::xtensor<double, 2> XCamera::projectWorldPoints(const xt::xtensor<double, 2> &points) const {
+    auto cam_points = xt::transpose(dot(R, xt::transpose(points))) + t;
+
+    return projectCameraPoints(cam_points);
+}

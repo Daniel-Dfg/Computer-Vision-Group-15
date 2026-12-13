@@ -1,5 +1,8 @@
 from ._emvs_module import *
 
 __all__ = [
-    "DaisyParameters"
+    "XCamera",
+    "XDaisyParameters", "XFastDaisySampler",
+    "XDepthEstimator",
+    "inspect"
 ]

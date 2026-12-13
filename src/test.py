@@ -1,13 +1,29 @@
-from cpp_emvs import DaisyParameters as d, inspect, FastDaisySampler
+import cpp_emvs as ce
 
 from image.dataset import Datasets
 from image.image_loader import load_images_from_dataset
 from image.image_pairer import ImagePairer
-from daisy_descriptor.daisy_descriptor import DaisyDescriptor, DaisyParameters
+from daisy_descriptor.daisy_descriptor import DaisyParameters, DaisyDescriptor
+
+from depth_estimation.non_uniform_space_sampler import NonUniformSpaceSampler
+
+from depth_estimation.estimate_depth import estimate_depth
+from depth_estimation.depth_estimator import DepthEstimator
 # from cpp.emvs_module import test_print_ndarray, add
+
+
+from util.plot import *
 
 if __name__ == "__main__":
     import numpy as np
+
+    import matplotlib.pyplot as plt
+
+    # ce.inspect(np.array([[[1.], [3.], [2.]]]))
+    # ce.inspect(np.array([[1.]]), np.array([[1.]]), np.array([1.]), np.array([[1.]]), (1., 1., 1.))
+    # fig = plt.figure()
+    # ax = fig.add_subplot(projection="3d")
+    
 
     ds = Datasets.BLENDER_SCENE
     
@@ -15,51 +31,58 @@ if __name__ == "__main__":
     p = ImagePairer(MIN_DEPTH=ds.min_depth, MAX_DEPTH=ds.max_depth)
     pairs = p.pair(ims)
 
-    pair = pairs[0]
-    im1 = ims[id1:=pair.ref_id]
-    im2 = ims[id2:=pair.target_id]
+    pts = []
 
-    desc = DaisyDescriptor(DaisyParameters())
+    for pair in pairs:
+        im1 = ims[id1:=pair.ref_id]
+        im2 = ims[id2:=pair.target_id]
 
-    desc.set_image(im1.image)
+        # pyd = DaisyDescriptor(DaisyParameters().scale(pair.scale_ratio))
+        # pyd.set_image(im2.image)
+        # cxd = ce.XFastDaisySampler(ce.XDaisyParameters().scale(pair.scale_ratio), pyd._convolved_orientations)
 
-    cppd = FastDaisySampler(d(), desc._convolved_orientations)
+        # pts = np.array([
+        #     [500, 500],
+        #     [400, 500],
+        # ])
 
-    print(cppd.get_descriptor_at_point(500, 500, np.pi/4))
+        # pydesc = pyd.get_descriptors_at_points(pts)
+        # cxdesc = cxd.get_descriptors_at_points(pts, 0.)
 
-    pts = np.array([
-        [300, 310],
-        [400, 410],
-        [500, 510],
-        [600, 610],
-        [700, 710],
-        [800, 810],
-    ])
+        # print(pydesc - cxdesc)
 
-    r1 = cppd.get_descriptors_at_points(pts, 0.)
-    r2 = desc.get_descriptors_at_points(pts)
+        # de_ = DepthEstimator(pair, ims, 8, ds.min_depth, ds.max_depth, 1., 0.8, DaisyParameters())
+        d = estimate_depth(im1, im2, pair, DaisyParameters(), 8, ds.min_depth, ds.max_depth, 1., 0.8)
+        # d_ = de_.estimate_depth()
 
-    print(np.sum(r1-r2))
+        print(f"Pair {id1} <> {id2}: {d.shape[0]} points")
 
-    # desc.set_descriptor_rotation(np.pi/4)
-    # print(desc.get_descriptor_at_point(500, 500))
+        pts.append((d, id1, id2))
 
-    # print(add(1, 3))
-    # # print(add(1, 2))
-    # test_print_ndarray()
+        # plot_points(d[::1000], ax, label=f"{id1} <> {id2}", marker=".")
 
-    # a = DaisyParameters()
-    # print(a)
+    fig = plt.figure()
+    ax = fig.add_subplot(projection="3d")
 
-    # d = DaisyDescriptor(a)
+    for (d, id1, id2) in pts:
+        plot_points(d[::1000], ax, label=f"{id1} <> {id2}", marker=".")
 
-    # a = np.array([
-    #     [1., 2., 3.],
-    #     [4., 5., 6.],
-    #     [7., 8., 9.],
-    # ])
+    plt.legend()
+    plt.show()
 
-    # inspect(a)
+    # im1 = ims[0]
+    # c1 = im1.camera
 
-    # import os
-    # print(os.path.dirname(os.path.abspath(__file__)))
+    # print(c1.t)
+
+    # ce.inspect(
+    #     # c1.K, 
+    #     # c1.R, 
+    #     c1.t, 
+    #     # c1.C, 
+    #     # tuple(c1.distortion_coeffs.flatten())
+    # )
+
+    # print(ce.XCamera(
+    #     np.array([[1.]]), np.array([[1.]]), np.array([1.]), np.array([[1.]]), (1., 1., 1.)
+    # ))

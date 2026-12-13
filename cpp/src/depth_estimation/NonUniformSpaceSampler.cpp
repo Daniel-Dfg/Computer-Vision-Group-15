@@ -13,17 +13,16 @@ using xt::linalg::dot;
 
 /* ---- PRIVATE NonUniformSpaceSampler ---- */
 
-const double EPSILON = 1.e-10;
-
 double NonUniformSpaceSampler::computeDiscretizationStep(
     double u, double v, double w, 
     const Vec3 &a, 
     double du, double dv
-) {
+) const {
+    // These are identical in result, we just take whichever doesn't result in a 0/0
     if (std::abs(u) > EPSILON) {
         return (w * r * du) / (a(0) - a(2) * (u + r * du));
     } else {
-        return (w * r * du) / (a(1) - a(2) * (v + r * dv));
+        return (w * r * dv) / (a(1) - a(2) * (v + r * dv));
     }
 }
 
@@ -33,31 +32,41 @@ NonUniformSpaceSampler::NonUniformSpaceSampler(size_t r, const XCamera &ref, con
     : r(r), ref(ref), target(target)
 {}
 
-UniformSamples NonUniformSpaceSampler::sampleUniformFrom(size_t x, size_t y, double min_depth, double max_depth) {
-
-
+UniformSamples NonUniformSpaceSampler::sampleUniformFrom(
+    size_t x, size_t y, size_t max_x, size_t max_y, 
+    double min_depth, double max_depth
+) const {
     std::vector<size_t> image_points;
     std::vector<double> points_3d;
     std::vector<double> depths;
     std::vector<double> discretization_errors;
 
-    const Vec3 h_point = { (double)x, (double)y, 0. };
+    // Homogenous point
+    const Vec3 h_point = { (double)x, (double)y, 1. };
 
+    // Let's call the ray backprojected from (x, y) on camera ref: X
+
+    // This is the direction of X, projected onto camera target
     const Vec3 backproject = dot(xt::transpose(ref.R), dot(ref.inv_K, h_point));
     const Vec3 a = dot(target.K, dot(target.R, backproject));
 
+    // This is the origin of X, projected onto camera target
     const Vec3 b = dot(target.K, dot(target.R, (ref.C - target.C)));
 
+    // Depths of the points at min and max depths from ref, as seen from target
     double w_min = min_depth * a(2) + b(2);
     double w_max = max_depth * a(2) + b(2);
     
+    // Projection of the min depth point onto target
     double u_min = (min_depth * a(0) + b(0)) / w_min;
     double v_min = (min_depth * a(1) + b(1)) / w_min;
-
+    // Projection of the max depth point onto target
     double u_max = (max_depth * a(0) + b(0)) / w_max;
     double v_max = (max_depth * a(1) + b(1)) / w_max;
 
+    // Length of the target epipolar line between the min and max depth points
     double dl = std::sqrt((u_max - u_min) * (u_max - u_min) + (v_max - v_min) * (v_max - v_min));
+    // Unit step along target epipolar line
     double du = (u_max - u_min) / dl;
     double dv = (v_max - v_min) / dl;
 
@@ -66,18 +75,21 @@ UniformSamples NonUniformSpaceSampler::sampleUniformFrom(size_t x, size_t y, dou
     double u = u_min, v = v_min;
 
     while (depth < max_depth) {
+        // Backproject ref point (x, y) to the current depth
         const Vec3 X = depth * backproject + ref.C;
-
-        // image_points.push_back((size_t)std::round(v));
-        // image_points.push_back((size_t)std::round(u));
-        image_points.insert(image_points.end(), { (size_t)std::round(v), (size_t)std::round(u) });
-        points_3d.insert(points_3d.end(), { X(0), X(1), X(2) });
-        depths.push_back(depth);
-
+        
+        // Calculate the depth step needed to advance uniformly along target
         double delta_depth = computeDiscretizationStep(u, v, w, a, du, dv);
 
-        double rel_discretization_error = depth > 0. ? std::abs(delta_depth) / depth : 0.;
-        discretization_errors.push_back(rel_discretization_error);
+        // Save the point if it's within valid coordinates on target
+        if (u >= -EPSILON && v >= -EPSILON && u <= max_x + EPSILON && v <= max_y + EPSILON) {
+            image_points.insert(image_points.end(), { (size_t)std::round(v), (size_t)std::round(u) });
+            points_3d.insert(points_3d.end(), { X(0), X(1), X(2) });
+            depths.push_back(depth);
+
+            double rel_discretization_error = depth > 0. ? std::abs(delta_depth) / depth : 0.;
+            discretization_errors.push_back(rel_discretization_error);
+        }
 
         depth += delta_depth;
         u += r * du;
@@ -86,10 +98,10 @@ UniformSamples NonUniformSpaceSampler::sampleUniformFrom(size_t x, size_t y, dou
     }
 
     return UniformSamples {
-        // xt::vstack(xt::xtuple(image_points)),
-        // xt::vstack(xt::xtuple(points_3d)),
-        xt::adapt(image_points, std::array<size_t, 2>{image_points.size(), 2}),
-        xt::adapt(depths, std::array<size_t, 2>{depths.size(), 3}),
+        depths.size(),
+        
+        xt::adapt(image_points, std::array<size_t, 2>{image_points.size() / 2, 2}),
+        xt::adapt(points_3d, std::array<size_t, 2>{points_3d.size() / 3, 3}),
         xt::adapt(depths),
         xt::adapt(discretization_errors)
     };

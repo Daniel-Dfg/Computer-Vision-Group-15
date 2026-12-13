@@ -1,64 +1,157 @@
-#include "daisy_descriptor/FastDaisySampler.hpp"
+#include "camera/XCamera.hpp"
+#include "daisy_descriptor/XFastDaisySampler.hpp"
+#include "depth_estimation/XDepthEstimator.hpp"
 
 #include <nanobind/nanobind.h>
-// #include <nanobind_xtensor/nanobind_xtensor.hpp>
+#include <nanobind/stl/array.h>
+#include <nanobind/stl/shared_ptr.h>
+// #include <nanobind/stl/tuple.h>
+
 #include <pytensor_nanobind.hpp>
 
+#include <xtensor/containers/xfixed.hpp>
+
+// #include <xtensor/
+
 #include <array>
+// #include <tuple>
 
 namespace nb = nanobind;
+
 using namespace nb::literals;
+using xt::nanobind::pytensor;
 
-NB_MODULE(_emvs_module, m) {
-    // m.def("test_print_ndarray", &test_print_ndarray);
-    // m.def("add", &add, "a"_a, "b"_a);
+using PyD2 = pytensor<double, 2>;
+using PyD1 = pytensor<double, 1>;
 
-    nb::class_<DaisyParameters>(m, "DaisyParameters")
-        .def("__init__", [](DaisyParameters * t, float R, size_t Q, size_t T, size_t H) {
-            new (t) DaisyParameters { R, Q, T, H };
+void export_camera(nb::module_ &m) {
+    // nb::class_<XCamera>(m, "XCamera")
+    //     .def("__init__", [](XCamera * self, 
+    //         const PyD2 &K, const PyD2 &R, const PyD2 &t, 
+    //         const std::array<double, 3> distortion_coeffs, 
+    //         bool c2w
+    //     ) {
+    //         new (self) XCamera {
+    //             Mat3(K), Mat3(R), Vec3(t),
+    //             distortion_coeffs,
+    //             c2w
+    //         };
+    //     }, "K"_a, "R"_a, "t"_a, "distortion_coeffs"_a, "c2w"_a)
+    // ;
+    nb::class_<XCamera>(m, "XCamera")
+        .def("__init__", [](XCamera * self, 
+            const PyD2 &K, const PyD2 &R, const PyD1 &t, const PyD1 &C,
+            const std::array<double, 3> distortion_coeffs
+        ) {
+            new (self) XCamera {
+                Mat3(K), Mat3(R), Vec3(t), Vec3(C),
+                std::move(distortion_coeffs)
+            };
+        }, "K"_a, "R"_a, "t"_a, "C"_a, "distortion_coeffs"_a)
+    ;
+}
+
+void export_daisy(nb::module_ &m) {
+    nb::class_<XDaisyParameters>(m, "XDaisyParameters")
+        .def("__init__", [](XDaisyParameters * self, float R, size_t Q, size_t T, size_t H) {
+            new (self) XDaisyParameters { R, Q, T, H };
         }, "R"_a = 8, "Q"_a = 2, "T"_a = 4, "H"_a = 4)
 
-        .def_rw("R", &DaisyParameters::R)
-        .def_rw("Q", &DaisyParameters::Q)
-        .def_rw("T", &DaisyParameters::T)
-        .def_rw("H", &DaisyParameters::H)
+        .def_rw("R", &XDaisyParameters::R)
+        .def_rw("Q", &XDaisyParameters::Q)
+        .def_rw("T", &XDaisyParameters::T)
+        .def_rw("H", &XDaisyParameters::H)
 
-        .def("scale", &DaisyParameters::scale, "s"_a)
+        .def("scale", &XDaisyParameters::scale, "s"_a)
     ;
 
-    nb::class_<FastDaisySampler>(m, "FastDaisySampler")
-        .def("__init__", [](FastDaisySampler * t, DaisyParameters params, const xt::nanobind::pytensor<double, 4> &maps) {
-            new (t) FastDaisySampler(params, xt::xtensor<double, 4>(maps));
+    nb::class_<XFastDaisySampler>(m, "XFastDaisySampler")
+        .def("__init__", [](XFastDaisySampler * t, XDaisyParameters params, const pytensor<double, 4> &maps) {
+            new (t) XFastDaisySampler(params, xt::xtensor<double, 4>(maps));
+        }, "params"_a, "maps"_a)
+
+        // For testing
+
+        // .def("get_descriptor_at_point", [](XFastDaisySampler &self, size_t x, size_t y, double angle) {
+        //     return xt::nanobind::pytensor<double, 1>(self.getDescriptorAtPoint(x, y, angle));
+        // }, "x"_a, "y"_a, "angle"_a)
+
+        // .def("get_descriptors_at_points", [](XFastDaisySampler &self, const pytensor<size_t, 2> &points, double angle) {
+        //     return xt::nanobind::pytensor<double, 2>(self.getDescriptorsAtPoints(xt::xtensor<size_t, 2>(points), angle));
+        // }, "points"_a, "angle"_a)
+    ;
+}
+
+void export_depth_estimator(nb::module_ &m) {
+    nb::class_<XImagePairParams>(m, "XImagePairParams")
+        .def(nb::init<
+            size_t, size_t, size_t, size_t, 
+            const std::shared_ptr<XCamera>, const std::shared_ptr<XCamera>,
+            const std::shared_ptr<XFastDaisySampler>, const std::shared_ptr<XFastDaisySampler>
+        >(), 
+            "ref_width"_a, "ref_height"_a, "target_width"_a, "target_height"_a,
+            "ref_cam"_a, "target_cam"_a, "ref_daisy"_a, "target_daisy"_a
+        )
+    
+        .def_rw("ref_width", &XImagePairParams::ref_width)
+        .def_rw("ref_height", &XImagePairParams::ref_height)
+        .def_rw("target_width", &XImagePairParams::target_width)
+        .def_rw("target_height", &XImagePairParams::target_height)
+
+        .def_rw("ref_cam", &XImagePairParams::ref_cam)
+        .def_rw("target_cam", &XImagePairParams::target_cam)
+
+        .def_rw("ref_daisy", &XImagePairParams::ref_daisy)
+        .def_rw("target_daisy", &XImagePairParams::target_daisy)
+    ;
+    nb::class_<XDepthEstimationParams>(m, "XDepthEstimationParams")
+        .def(nb::init<
+            size_t, double, double, double, double
+        >(),
+            "resolution"_a, "min_depth"_a, "max_depth"_a,
+            "sigma"_a, "ratio_threshold"_a
+        )
+    
+        .def_rw("resolution", &XDepthEstimationParams::resolution)
+
+        .def_rw("min_depth", &XDepthEstimationParams::min_depth)
+        .def_rw("max_depth", &XDepthEstimationParams::max_depth)
+
+        .def_rw("sigma", &XDepthEstimationParams::sigma)
+        .def_rw("ratio_threshold", &XDepthEstimationParams::ratio_threshold)
+    ;
+
+    nb::class_<XDepthEstimator>(m, "XDepthEstimator")
+        .def(nb::init<const XImagePairParams &, const XDepthEstimationParams &>(),
+            "image_pair_params"_a, "depth_estimation_params"_a
+        )
+
+        .def("estimate_depth", [](XDepthEstimator &self) {
+            return PyD2(self.estimateDepth());
         })
-
-        .def("get_descriptor_at_point", [](FastDaisySampler &self, size_t x, size_t y, double angle) {
-            return xt::nanobind::pytensor<double, 1>(self.getDescriptorAtPoint(x, y, angle));
-        }, "x"_a, "y"_a, "angle"_a)
-
-        .def("get_descriptors_at_points", [](FastDaisySampler &self, const xt::nanobind::pytensor<size_t, 2> &points, double angle) {
-            return xt::nanobind::pytensor<double, 2>(self.getDescriptorsAtPoints(xt::xtensor<size_t, 2>(points), angle));
-        }, "points"_a, "angle"_a)
     ;
+}
 
+NB_MODULE(_emvs_module, m) {
+    export_camera(m);
+    export_daisy(m);
+    export_depth_estimator(m);
 
+    // Testing
 
-    m.def("inspect", [](const xt::nanobind::pytensor<double, 2> &a) {
-        printf("Array data pointer : %p\n", a.data());
-        printf("Array dimension : %zu\n", a.dimension());
-        for (size_t i = 0; i < a.dimension(); ++i) {
-            printf("Array dimension [%zu] : %zu\n", i, a.shape(i));
-            printf("Array stride    [%zu] : %zd\n", i, a.strides()[i]);
-        }
-        // printf("Device ID = %u (cpu=%i, cuda=%i)\n", a.device_id(),
-        //     int(a.device_type() == nb::device::cpu::value),
-        //     int(a.device_type() == nb::device::cuda::value)
-        // );
-        // printf("Array dtype: int16=%i, uint32=%i, float32=%i\n",
-        //     a.dtype() == nb::dtype<int16_t>(),
-        //     a.dtype() == nb::dtype<uint32_t>(),
-        //     a.dtype() == nb::dtype<float>()
-        // );
-        // printf(a.shape())
+    m.def("inspect", [](
+        size_t y, size_t x, const XCamera &ref, const XCamera &target
+        // const PyD2 &K
+        // ,const PyD2 &R
+        // ,const PyD1 &C
+        // ,const std::array<double, 3> distortion_coeffs
+    ) {
+        NonUniformSpaceSampler s(8, ref, target);
 
+        UniformSamples res = s.sampleUniformFrom(x, y, 1024, 1024, 0.5, 25.);
+
+        return pytensor<size_t, 2>(res.image_points);
+
+        // printf("Validated!\n");
     });
 }

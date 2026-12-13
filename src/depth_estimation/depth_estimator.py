@@ -133,6 +133,19 @@ class DepthEstimator(BaseModel):
         probabilities = np.linalg.norm(ref_descriptor - target_descriptors, axis=1)
         # probabilities = np.exp(-np.linalg.norm(ref_descriptor - target_descriptors, axis=1) / self.sigma)
 
+        if y == 500 and x == 500: 
+            print("python :")
+            # print(f"ref angle = {ref_angle}")
+            # rotation_matrix = np.array([[-np.sin(ref_angle), np.cos(ref_angle)], [np.cos(ref_angle), np.sin(ref_angle)]])
+
+            # print("rotmat =", rotation_matrix)
+            # print("grid_point =", self._ref_daisy._grid_points[1])
+            # print("dot =", rotation_matrix @ self._ref_daisy._grid_points[1])
+
+            # print(self._ref_daisy._oriented_grid_points)
+
+            print(probabilities)
+
         return self.DepthDistribution(
             probabilities, 
             points_3d[bounds_filter], depths[bounds_filter], 
@@ -191,7 +204,7 @@ class DepthEstimator(BaseModel):
             # If depth is already calculated here, skip it
             if not np.isneginf(depths[y, x]) and not np.isnan(depths[y, x]): continue
 
-            print(f":: Processing ({x}, {y})")
+            # print(f":: Processing ({x}, {y})")
 
             likely = self._calculate_most_likely_depth_for_pixel(y, x, min_d, max_d)
 

@@ -70,9 +70,13 @@ class NonUniformSpaceSampler(BaseModel):
         # This is the direction of X, projected onto camera target
         a = self.target.K @ self.target.R @ self.ref.R.T @ self.ref.inv_K @ at_point
 
+        # print(a)
+
         # b = K1 @ R1 @ (C0 - C1) (3x1 vector)
         # This is the origin of X, projected onto camera target
         b: NDArray[np.float64] = (self.target.K @ self.target.R @ (self.ref.C - self.target.C)).flatten()
+
+        # print(b)
 
         # This is the depth of the world point depth_min along X, from camera target
         w_min: np.float64 = min_depth * a[2] + b[2]  
@@ -94,8 +98,15 @@ class NonUniformSpaceSampler(BaseModel):
         u, v = u_min, v_min                 # Current image coords in camera target
         K0_inv_x = self.ref.inv_K @ at_point
 
+        # fl = False
+
         while depth < max_depth:
             X = depth * (self.ref.R.T @ K0_inv_x) + self.ref.C  # 3D world point at `depth` along X
+
+            # if not fl: 
+            #     print(X)
+            #     print((round(v), round(u)))
+            # fl = True
 
             image_points.append((round(v), round(u)))
             points_3d.append(X)

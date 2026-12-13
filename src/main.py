@@ -9,6 +9,7 @@ from image.dataset import Datasets
 from image.image_loader import load_image, load_images_from_dataset
 from image.image_pairer import ImagePairer
 from daisy_descriptor.daisy_descriptor import DaisyParameters
+from depth_estimation.estimate_depth import estimate_depth
 from depth_estimation.depth_estimator import DepthEstimator
 from depth_estimation.consistency_filter import ConsistencyFilter
 from depth_estimation.non_uniform_space_sampler import NonUniformSpaceSampler
@@ -357,7 +358,7 @@ def test_uniform_sampling():
 
 def run_pipeline(
     dataset=Datasets.FOUNTAIN,
-    resolution: int = 1,
+    resolution: int = 8,
     ratio_threshold: float = 0.8,
     min_consistent_views: int = 2,
     consistency_tolerance: float = 0.02,
@@ -385,18 +386,24 @@ def run_pipeline(
 
     for idx, pair in enumerate(pairs):
         print(f"  Estimating pair {idx+1}/{len(pairs)}: Ref Image {pair.ref_id} <-> Target Image {pair.target_id}...")
-        estimator = DepthEstimator(
-            image_pair=pair,
-            images=images,
-            resolution=resolution,
-            min_depth=dataset.min_depth,
-            max_depth=dataset.max_depth,
-            sigma=1.0,
-            ratio_threshold=ratio_threshold,
-            daisy_params=daisy_params
-        )
+        # estimator = DepthEstimator(
+        #     image_pair=pair,
+        #     images=images,
+        #     resolution=resolution,
+        #     min_depth=dataset.min_depth,
+        #     max_depth=dataset.max_depth,
+        #     sigma=1.0,
+        #     ratio_threshold=ratio_threshold,
+        #     daisy_params=daisy_params
+        # )
 
-        _, points_3d = estimator.estimate_depth()
+        # _, points_3d = estimator.estimate_depth()
+        points_3d = estimate_depth(
+            images[pair.ref_id], images[pair.target_id], pair,
+            daisy_params, resolution, dataset.min_depth,dataset.max_depth,
+            1., ratio_threshold
+        )
+        print(f"  Total points: {points_3d.shape[0]}")
 
         if len(points_3d) > 0:
             cloud = PointCloud(points=points_3d)
@@ -450,4 +457,4 @@ def run_pipeline(
 
 
 if __name__ == "__main__":
-    run_pipeline(dataset=Datasets.BLENDER_SCENE)
+    run_pipeline(dataset=Datasets.FOUNTAIN)

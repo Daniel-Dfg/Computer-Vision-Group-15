@@ -5,7 +5,8 @@ from enum import IntEnum, auto
 from numpy.typing import NDArray
 from custom_exceptions.exception import MatrixDimensionsError, MatrixValuesError
 from camera.camera_parameters import CamsParamsNames, CamsParamsValues
-
+from cpp_emvs import XCamera
+from typing import Annotated
 
 class Camera(BaseModel):
     id: int = Field(ge=0)
@@ -146,19 +147,7 @@ class Camera(BaseModel):
         camera_points = (self.R @ points.T + self.t).T
         in_front_of_camera = camera_points[:, 2] > 0
 
-        # print("cam:", camera_points)
-
         projections = self.project_camera_points(camera_points)
-
-        # print("batch:", projections)
-        
-        # rvec, _ = cv2.Rodrigues(self.R)
-        
-        # dist = np.array([self.distortion_coeffs[0, 0], self.distortion_coeffs[1, 0], 0., 0., self.distortion_coeffs[2, 0]])
-
-        # pts, _ = cv2.projectPoints(points, rvec, self.t, self.K, dist)
-
-        # print("opencv:", pts)
 
         return np.all(np.logical_and(in_front_of_camera[:, np.newaxis], projections >= 0, projections <= (screen_width, screen_height, 1)), axis=1)
 
@@ -190,36 +179,11 @@ class Camera(BaseModel):
         return (self.R.T @ (camera_points - self.t.T).T).T
 
     def project_spheres_at_points(self, world_points: npt.NDArray[np.float64], radius_world: np.float64):
-        """Vectorized version of the above method.
+        """Places spheres at the given points and returns a rough estimate of their projected radius.
         """
         camera_points = self.world_points_to_camera_space(world_points)
 
-        # print(world_points)
-
-        # tw = (self.R.T @ (world_points - self.t.T).T).T
-        # print(self.t.T)
-        # print("orig", world_points - self.t.T)
-
-        # tw = (self.R.T @ (world_points - self.t.T).T).T
-        # print("trans", tw)
-
-        # print(self.R @ tw.T)
-
-        # back = (self.R @ tw.T + self.t).T
-        # print("back", back)
-
-        # p = world_points[0]
-        # print("orig", p)
-
-        # trans = self.R.T @ (p - self.t.T).T
-        # print("trans", trans.T)
-
-        # back = self.R @ trans + self.t
-        # print("back", back)
-
-
         center_distances = np.linalg.norm(camera_points, axis=1)
-        # print(radius_world)
         tangent_distances = np.sqrt(center_distances * center_distances - radius_world * radius_world)
 
         # visible_circle_radii = radius_world / center_distances * tangent_distances
@@ -230,4 +194,8 @@ class Camera(BaseModel):
         # depths = tangent_distances * tangent_distances / center_distances
 
         return radius_world / tangent_distances * self.K[0, 0]
-    
+
+    # ---- To C++ ---- #
+
+    def to_XCamera(self) -> XCamera:
+        return XCamera(self.K, self.R, self.t.flatten(), self.C, tuple(float(k) for k in self.distortion_coeffs.flatten()))

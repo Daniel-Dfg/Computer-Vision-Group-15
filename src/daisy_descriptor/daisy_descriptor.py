@@ -2,6 +2,8 @@
 This file will most likely contain a way to validate a proposed DAISY descriptor,
 as the Camera class is a "validator" for proposed K, R, C matrices.
 """
+from cpp_emvs import XDaisyParameters, XFastDaisySampler
+
 from pydantic import BaseModel, Field
 import numpy as np
 import numpy.typing as npt
@@ -138,7 +140,7 @@ class DaisyDescriptor(BaseModel):
         """
         self._oriented_grid_points = np.empty_like(self._grid_points, dtype=int)
         
-        rotation_matrix = np.array([[np.sin(angle), np.cos(angle)], [np.cos(angle), -np.sin(angle)]])
+        rotation_matrix = np.array([[-np.sin(angle), np.cos(angle)], [np.cos(angle), np.sin(angle)]])
 
         for i in range(self._grid_point_count):
             point = np.round(rotation_matrix @ self._grid_points[i])
@@ -185,9 +187,12 @@ class DaisyDescriptor(BaseModel):
         descriptors = np.zeros((n_points, self._grid_point_count, self.H))
 
         offset_points = points + self.descriptor_size
+        # print(offset_points)
 
         grid_points = self._oriented_grid_points[0] + offset_points
         descriptors[:, 0] = self._convolved_orientations[0, :, grid_points[:, 0], grid_points[:, 1]]
+
+        # print(descriptors)
 
         for rq in range(self.Q):
             for tq in range(self.T):
@@ -240,7 +245,13 @@ class DaisyDescriptor(BaseModel):
         self._orientation_maps = self._calculate_orientation_maps()
         self._convolved_orientations = self._calculate_convolved_orientations()
 
+    # ---- To C++ ---- #
 
+    def to_XFastDaisySampler(self) -> XFastDaisySampler:
+        return XFastDaisySampler(
+            XDaisyParameters(self.R, self.Q, self.T, self.H),
+            self._convolved_orientations
+        )
 
 # Testing
 
