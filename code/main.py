@@ -15,6 +15,9 @@ from depth_estimation.consistency_filter import ConsistencyFilter
 from depth_estimation.non_uniform_space_sampler import NonUniformSpaceSampler
 from point.voxel_grid import VoxelGridFilter
 from point.point_cloud import PointCloud
+from accuracy_check.read_ply import read_ply, read_ground_truth
+from accuracy_check.calculate_error import calculate_error
+
 from util.plot import plot_camera, plot_common_visible_points, plot_placed_spheres, plot_points, plot_sphere, plot_visible_points
 
 def run_pipeline(
@@ -119,6 +122,11 @@ def run_pipeline(
     print(f"\nSuccessfully exported point cloud to: {out_path}")
     print(f"Pipeline completed in {time.time() - t0:.2f} seconds.")
 
+    # calculate_error(images, final_cloud, np.array([]))
+    # ground_truth = read_ground_truth(dataset, data_dir, 1)
+    # errors = calculate_error(images, final_cloud, ground_truth)
+
+    # print(errors)
 
 if __name__ == "__main__":
     run_pipeline(dataset=Datasets.BLENDER_SCENE)

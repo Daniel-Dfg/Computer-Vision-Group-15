@@ -20,6 +20,9 @@ class DatasetInfo(BaseModel):
     # Depth range
     min_depth: float = Field(ge=0.); max_depth: float = Field(gt=0.)
 
+    # Filename of ground truth
+    ground_truth: str | None
+
     @model_validator(mode="after")
     def verify_depth_range(self):
         if self.min_depth > self.max_depth:
@@ -47,7 +50,9 @@ class Datasets:
         calibration_point_format="rdimage.{:03}.ppm.3Dpoints",
 
         image_width=3072, image_height=2048,
-        min_depth=0.5, max_depth=25.
+        min_depth=0.5, max_depth=25.,
+
+        ground_truth=None
     )
     RATHAUS = DatasetInfo(
         root="rathaus",
@@ -62,7 +67,9 @@ class Datasets:
         calibration_point_format="rdimage.{:03}.ppm.3Dpoints",
 
         image_width=3072, image_height=2048,
-        min_depth=0.5, max_depth=150.
+        min_depth=0.5, max_depth=25.,
+
+        ground_truth=None
     )
 
     FOUNTAIN = DatasetInfo(
@@ -78,8 +85,9 @@ class Datasets:
         calibration_point_format=None,
 
         image_width=3072, image_height=2048,
-        min_depth=0.5, max_depth=25.  # Arbitrary values estimated visually, in meters
-        # min_depth=15., max_depth=20.  # Arbitrary values estimated visually, in meters
+        min_depth=0.5, max_depth=25.,
+
+        ground_truth=None
     )
 
     HERZJEZU = DatasetInfo(
@@ -95,7 +103,9 @@ class Datasets:
         calibration_point_format=None,
 
         image_width=3072, image_height=2048,
-        min_depth=2., max_depth=45.  # Arbitrary values estimated visually, in meters
+        min_depth=0.5, max_depth=25.,
+
+        ground_truth="fountain.ply"
     )
 
     BLENDER_SCENE = DatasetInfo(
@@ -113,8 +123,7 @@ class Datasets:
         image_width=1024,
         image_height=1024,
 
-        # min_depth=3,
-        # max_depth=8
-        min_depth=0.5,
-        max_depth=25.
+        min_depth=0.5, max_depth=25.,
+
+        ground_truth="Suzanne.ply"
     )
