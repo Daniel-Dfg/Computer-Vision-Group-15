@@ -14,7 +14,7 @@ if [[ -n "$VCPKG_PATH" ]]; then
     echo "-- Provided vcpkg root path via CLI: $VCPKG_PATH"
 
     export VCPKG_ROOT=$VCPKG_PATH 
-    cmake -S $CURRENT_PATH -B $CURRENT_PATH/build --preset=vcpkg
+    cmake -S $CURRENT_PATH -B $CURRENT_PATH/build --preset=vcpkg_env
 else
     echo "-- No vcpkg root path provided; using CMake user preset"
 

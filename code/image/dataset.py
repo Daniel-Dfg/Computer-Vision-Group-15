@@ -87,7 +87,7 @@ class Datasets:
         image_width=3072, image_height=2048,
         min_depth=0.5, max_depth=25.,
 
-        ground_truth=None
+        ground_truth="fountain.ply"
     )
 
     HERZJEZU = DatasetInfo(
@@ -105,7 +105,7 @@ class Datasets:
         image_width=3072, image_height=2048,
         min_depth=0.5, max_depth=25.,
 
-        ground_truth="fountain.ply"
+        ground_truth=None
     )
 
     BLENDER_SCENE = DatasetInfo(

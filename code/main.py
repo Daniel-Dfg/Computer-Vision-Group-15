@@ -95,6 +95,12 @@ def run_pipeline(
     total_candidates = sum(len(c.points) for c in candidate_clouds.values())
     print(f"Total candidate 3D points generated: {total_candidates}")
 
+    # print("Creating intermediate .ply...")
+    # for i, c in candidate_clouds.items():
+    #     c.to_ply(os.path.join(project_root, "..", "..", f"intermediate_{i}.ply"))
+    # all_points = np.concat([c.points for c in candidate_clouds.values()])
+    # PointCloud(points=all_points).to_ply(os.path.join(project_root, "intermediate.ply"))
+
     # 4. Multi-View Consistency Filtering
     print("\n[4/5] Applying Multi-View Consistency Filter...")
     filter_stage = ConsistencyFilter(
@@ -117,7 +123,7 @@ def run_pipeline(
     final_cloud = voxel_filter.filter(valid_clouds)
     print(f"Final merged point cloud contains {len(final_cloud.points)} points.")
 
-    out_path = os.path.join("./", output_ply)
+    out_path = os.path.join(project_root, output_ply)
     final_cloud.to_ply(out_path)
     print(f"\nSuccessfully exported point cloud to: {out_path}")
     print(f"Pipeline completed in {time.time() - t0:.2f} seconds.")

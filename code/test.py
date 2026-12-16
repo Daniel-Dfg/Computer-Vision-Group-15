@@ -9,11 +9,13 @@ from depth_estimation.non_uniform_space_sampler import NonUniformSpaceSampler
 
 from depth_estimation.estimate_depth import estimate_depth
 from depth_estimation.depth_estimator import DepthEstimator
+from depth_estimation.consistency_filter import ConsistencyFilter
 
 from accuracy_check.read_ply import read_ply, read_ground_truth
 from accuracy_check.calculate_error import calculate_error
 
 from point.point_cloud import PointCloud
+from point.voxel_grid import VoxelGridFilter
 # from cpp.emvs_module import test_print_ndarray, add
 
 import os
@@ -29,23 +31,65 @@ if __name__ == "__main__":
     # ce.inspect(np.array([[1.]]), np.array([[1.]]), np.array([1.]), np.array([[1.]]), (1., 1., 1.))
     # fig = plt.figure()
     # ax = fig.add_subplot(projection="3d")
-    
 
-    ds = Datasets.BLENDER_SCENE
+
+    ds = Datasets.FOUNTAIN
+
+    C = [1, 2, 3, 4, 5]
 
     project_root = os.path.dirname(os.path.abspath(__file__))
     data_dir = os.path.join(project_root, "..", "data")
 
     images = load_images_from_dataset(ds, data_dir)
+    pairer = ImagePairer()
 
-    calc = PointCloud(points=read_ply(os.path.join(data_dir, "blender_scene.ply"), 1))
+    # intermediate = PointCloud(points=read_ply(os.path.join(project_root, "..", "..", "(3520.01 seconds) fountain_intermediate.ply"), 1))
+    clouds: dict[int, PointCloud] = {}
+
+    for i in range(len(images)):
+        clouds[i] = read_ply(os.path.join(project_root, "..", "..", f"intermediate_{i}.ply"), 1)
+        print(f"Read intermediate_{i}.ply")
+
+    voxel = VoxelGridFilter()
     ground_truth = read_ground_truth(ds, data_dir, 1)
+    print("Read ground truth")
 
-    print(ground_truth.shape)
+    total_points = []
+    outlier_counts = []
 
-    errors = calculate_error(images, calc, ground_truth)
+    for c in C:
+        print(f"Starting C = {c}")
+        filter_stage = ConsistencyFilter(
+            min_consistent_views=c,
+            tolerance_thresh=0.02
+        )
+        filtered_clouds = filter_stage.filter(clouds=clouds, images=images, pairer=pairer)
+        print("  Consistency filtered")
 
-    print(errors.shape)
+        final = voxel.filter(list(filtered_clouds.values()))
+        print("  Voxel filtered")
+
+        total_points.append(len(final.points))
+
+        errors = calculate_error(images, final, ground_truth)
+        print("  Error calculated")
+
+        outlier_count = np.count_nonzero(errors >= 0.001)
+        outlier_counts.append(outlier_count)
+
+        print(f"Done for C = {c}")
+
+    # # print(errors < 0.6)
+    with open("res.txt", "x") as f:
+        for c, t, o in zip(C, total_points, outlier_counts):
+            f.write(f"{c}\t{t}\t{o}\n")
+
+    fig = plt.figure()
+    plt.plot(C, outlier_counts)
+    plt.xlabel("C")
+    plt.ylabel("Outlier #")
+
+    plt.show()
     
     # ims = load_images_from_dataset(ds, data_dir)
     # p = ImagePairer(MIN_DEPTH=ds.min_depth, MAX_DEPTH=ds.max_depth)
