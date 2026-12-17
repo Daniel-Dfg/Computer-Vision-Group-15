@@ -61,20 +61,27 @@ endif()
 # xtensor nanobind bindings
 add_library(xtensor_nanobind INTERFACE)
 target_include_directories(xtensor_nanobind INTERFACE "external/xtensor_nanobind")
+# nanoflann
+find_package(nanoflann CONFIG REQUIRED)
 
 # ---- Static libraries ---- #
+
+###
 
 # Directories
 set(UTIL "util")
 set(DAISY "daisy_descriptor")
 set(CAMERA "camera")
 set(DEPTH "depth_estimation")
+set(POINT "point")
+set(CONSISTENCY "consistency_filter")
+set(ACCURACY "accuracy")
 
 # -- util -- #
 
 add_library(util INTERFACE)
 target_include_directories(util INTERFACE "src/${UTIL}/")
-target_link_libraries(util INTERFACE xtensor)
+target_link_libraries(util INTERFACE xtensor nanoflann::nanoflann)
 
 # -- daisy -- #
 
@@ -103,9 +110,33 @@ target_compile_options(depth PRIVATE -Wall -Wextra -Wpedantic)
 target_link_libraries(depth PRIVATE util camera daisy)
 target_include_directories(depth PUBLIC "src/${DEPTH}")
 
+# -- point -- #
+
+add_library(point INTERFACE)
+target_include_directories(point INTERFACE "src/${POINT}/")
+target_link_libraries(point INTERFACE xtensor)
+
+# -- consistency -- #
+
+add_library(consistency STATIC "src/${CONSISTENCY}/XConsistencyFilter.cpp")
+
+target_compile_options(consistency PRIVATE -Wall -Wextra -Wpedantic)
+target_link_libraries(consistency PRIVATE util point camera xtensor)
+target_include_directories(consistency PUBLIC "src/${CONSISTENCY}")
+
+# -- accuracy -- #
+
+add_library(accuracy STATIC "src/${ACCURACY}/xcalculate_error.cpp")
+
+target_compile_options(accuracy PRIVATE -Wall -Wextra -Wpedantic)
+target_link_libraries(accuracy PRIVATE util point camera xtensor)
+target_include_directories(accuracy PUBLIC "src/${ACCURACY}")
+
+###
+
 # Link libraries
 target_link_libraries(${MODULE_NAME} PUBLIC xtensor xtensor-blas ${BLAS_LIBRARIES} ${LAPACK_LIBRARIES})
-target_link_libraries(${MODULE_NAME} PRIVATE xtensor_nanobind util daisy camera depth )
+target_link_libraries(${MODULE_NAME} PRIVATE xtensor_nanobind util daisy camera depth point consistency accuracy)
 
 # -- Installation -- #
 

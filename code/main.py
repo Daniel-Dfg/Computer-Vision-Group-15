@@ -135,4 +135,4 @@ def run_pipeline(
     # print(errors)
 
 if __name__ == "__main__":
-    run_pipeline(dataset=Datasets.BLENDER_SCENE)
+    run_pipeline(dataset=Datasets.FOUNTAIN)

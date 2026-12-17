@@ -4,5 +4,6 @@ __all__ = [
     "XCamera",
     "XDaisyParameters", "XFastDaisySampler",
     "XDepthEstimator",
+    "XPointCloud", "XConsistencyFilter",
     "inspect"
 ]

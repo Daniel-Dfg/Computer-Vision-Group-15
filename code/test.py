@@ -49,6 +49,7 @@ if __name__ == "__main__":
     for i in range(len(images)):
         clouds[i] = read_ply(os.path.join(project_root, "..", "..", f"intermediate_{i}.ply"), 1)
         print(f"Read intermediate_{i}.ply")
+        # if i == 2: break
 
     voxel = VoxelGridFilter()
     ground_truth = read_ground_truth(ds, data_dir, 1)
@@ -57,24 +58,43 @@ if __name__ == "__main__":
     total_points = []
     outlier_counts = []
 
+    closest_neighbors: dict[int, list[int]] = {}
+
+    for i in range(len(images)):
+        others = [other for other in clouds.keys() if other != i]
+        others.sort(key=lambda other, im = i: abs(1. - pairer.compute_scale_ratio(images[im], images[other], pairer.MIN_DEPTH, pairer.MAX_DEPTH)))
+        
+        closest_neighbors[i] = others
+
+        # if i == 2: break
+
+    print(closest_neighbors)
+
     for c in C:
         print(f"Starting C = {c}")
-        filter_stage = ConsistencyFilter(
-            min_consistent_views=c,
-            tolerance_thresh=0.02
+        # filter_stage = ConsistencyFilter(
+        #     min_consistent_views=c,
+        #     tolerance_thresh=0.02
+        # )
+        filter_stage = ce.XConsistencyFilter(c, 0.02)
+
+        xclouds = {i: p.to_XPointCloud() for i, p in clouds.items()}
+        xcameras = {i: im.camera.to_XCamera() for i, im in enumerate(images)}
+
+        filtered_clouds = filter_stage.filter(
+            xclouds, xcameras, closest_neighbors
         )
-        filtered_clouds = filter_stage.filter(clouds=clouds, images=images, pairer=pairer)
         print("  Consistency filtered")
 
-        final = voxel.filter(list(filtered_clouds.values()))
+        final = voxel.filter([PointCloud.from_XPointCloud(xc) for xc in filtered_clouds.values()])
         print("  Voxel filtered")
 
         total_points.append(len(final.points))
 
-        errors = calculate_error(images, final, ground_truth)
+        errors = ce.xcalculate_error(list(xcameras.values()), final.to_XPointCloud(), ground_truth)
         print("  Error calculated")
 
-        outlier_count = np.count_nonzero(errors >= 0.001)
+        outlier_count = np.count_nonzero(errors >= 0.1)
         outlier_counts.append(outlier_count)
 
         print(f"Done for C = {c}")

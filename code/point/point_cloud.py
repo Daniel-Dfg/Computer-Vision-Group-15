@@ -5,6 +5,8 @@ from pydantic import BaseModel
 from custom_exceptions.exception import MalformedDataError
 from camera.camera import Camera
 
+import cpp_emvs as ce
+
 """
 Creates a point could from a given set of file formats.
 Currently, the only format supported is `ppm.3Dpoints`.
@@ -61,3 +63,10 @@ class PointCloud(BaseModel):
                     f.write(f"{pt[0]:.6f} {pt[1]:.6f} {pt[2]:.6f} {self.precision_scores[i]:.6f}\n")
                 else:
                     f.write(f"{pt[0]:.6f} {pt[1]:.6f} {pt[2]:.6f}\n")
+
+    def to_XPointCloud(self) -> ce.XPointCloud:
+        return ce.XPointCloud(self.points, self.precision_scores)
+
+    @staticmethod
+    def from_XPointCloud(xcloud: ce.XPointCloud) -> "PointCloud":
+        return PointCloud(points=xcloud.points, precision_scores=xcloud.precision_scores)

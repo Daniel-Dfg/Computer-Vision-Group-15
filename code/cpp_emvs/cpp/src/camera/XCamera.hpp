@@ -19,6 +19,8 @@ struct XCamera final {
     // XCamera(const Mat3 K, const Mat3 R, const Vec3 t, const std::array<double, 3> distortion_coeffs, bool c2w);
     XCamera(const Mat3 K, const Mat3 R, const Vec3 t, const Vec3 C, const std::array<double, 3> distortion_coeffs);
     ~XCamera() = default;
+
+    xt::xtensor<double, 2> worldPointsToCameraSpace(const xt::xtensor<double, 2> &points) const;
     
     xt::xtensor<double, 2> projectCameraPoints(const xt::xtensor<double, 2> &points) const;
     xt::xtensor<double, 2> projectWorldPoints(const xt::xtensor<double, 2> &points) const;

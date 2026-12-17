@@ -45,15 +45,24 @@ XCamera::XCamera(const Mat3 K, const Mat3 R, const Vec3 t, const Vec3 C, const s
     , inv_K(xt::linalg::inv(K))
 {}
 
+xt::xtensor<double, 2> XCamera::worldPointsToCameraSpace(const xt::xtensor<double, 2> &points) const {
+    return xt::transpose(dot(R, xt::transpose(points))) + t;
+}
+
 xt::xtensor<double, 2> XCamera::projectCameraPoints(const xt::xtensor<double, 2> &points) const {
-    auto normalized = xt::eval(points / xt::col(points, 2));
+    // printf("1\n");
+    auto normalized = xt::eval(points / xt::view(xt::col(points, 2), xt::all(), xt::newaxis()));
+    // printf("2\n");
 
     // Add axis to keep column
     auto radial_dist_factor = xt::view(radialDistortionFactor(points), xt::all(), xt::newaxis());
+    // printf("3\n");
     // Unimplemented
     auto tangential_dist_factor = xt::zeros_like(radial_dist_factor);
+    // printf("4\n");
 
     auto distorted = normalized * radial_dist_factor + tangential_dist_factor;
+    // printf("5\n");
 
     return xt::transpose(dot(K, xt::transpose(distorted)));
 }
