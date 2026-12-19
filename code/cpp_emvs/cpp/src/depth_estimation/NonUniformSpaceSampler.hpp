@@ -28,6 +28,7 @@ class NonUniformSpaceSampler {
     ) const;
 
 public:
+    size_t getResolution() const { return r; }
     NonUniformSpaceSampler(size_t r, const XCamera &ref, const XCamera &target);
     ~NonUniformSpaceSampler() = default;
 

@@ -17,6 +17,8 @@ class ImagePairer(BaseModel):
     # Depth range of the dataset
     MIN_DEPTH: float = 0.5
     MAX_DEPTH: float = 25.
+    # Maximum number of target views paired with each reference view
+    MAX_PAIRS_PER_REF: int = 2
 
     # ---- Helpers ---- #
 
@@ -118,33 +120,20 @@ class ImagePairer(BaseModel):
         pairs: list[ImagePair] = []
 
         for i, im in enumerate(images):
-            best_image = -1
-            best_angle = 0.
-            best_scale = -1.
-            min_scale_distance = float("inf")
-
-            print(f"Pairing image {i}")
+            candidates: list[tuple[float, int, float, float]] = []
 
             for j in range(len(images)):
                 if i == j: continue
 
-                print(f"Try: image {j}")
-                
                 baseline_angle = self.compute_baseline_angle(im, images[j])
                 scale_ratio = self.compute_scale_ratio(im, images[j], self.MIN_DEPTH, self.MAX_DEPTH)
-                
+
                 if self._is_valid(baseline_angle, scale_ratio):
                     scale_distance = abs(1. - scale_ratio)
+                    candidates.append((scale_distance, j, baseline_angle, scale_ratio))
 
-                    if scale_distance < min_scale_distance:
-                        best_image = j
-                        best_angle = baseline_angle
-                        best_scale = scale_ratio
-                        min_scale_distance = scale_distance
-
-            if best_image > -1:
-                pairs.append(ImagePair(ref_id=i, target_id=best_image, baseline_angle_deg=best_angle, scale_ratio=best_scale))
-
-                print(f"Paired with {best_image}")
+            candidates.sort(key=lambda item: item[0])
+            for _, target_id, baseline_angle, scale_ratio in candidates[:self.MAX_PAIRS_PER_REF]:
+                pairs.append(ImagePair(ref_id=i, target_id=target_id, baseline_angle_deg=baseline_angle, scale_ratio=scale_ratio))
 
         return pairs

@@ -18,8 +18,8 @@ double NonUniformSpaceSampler::computeDiscretizationStep(
     const Vec3 &a, 
     double du, double dv
 ) const {
-    // These are identical in result, we just take whichever doesn't result in a 0/0
-    if (std::abs(u) > EPSILON) {
+    // Choose the axis with larger epipolar step to avoid 0/0 on vertical/horizontal lines
+    if (std::abs(du) > std::abs(dv)) {
         return (w * r * du) / (a(0) - a(2) * (u + r * du));
     } else {
         return (w * r * dv) / (a(1) - a(2) * (v + r * dv));
@@ -53,9 +53,22 @@ UniformSamples NonUniformSpaceSampler::sampleUniformFrom(
     // This is the origin of X, projected onto camera target
     const Vec3 b = dot(target.K, dot(target.R, (ref.C - target.C)));
 
-    // Depths of the points at min and max depths from ref, as seen from target
+    // Clip [min_depth, max_depth] to the portion strictly in front of the target camera (w > EPSILON)
     double w_min = min_depth * a(2) + b(2);
     double w_max = max_depth * a(2) + b(2);
+    if (w_min <= EPSILON && w_max <= EPSILON) {
+        return UniformSamples{ 0, xt::empty<size_t>({0, 2}), xt::empty<double>({0, 3}), xt::empty<double>({0}), xt::empty<double>({0}) };
+    }
+    if (w_min <= EPSILON && a(2) > EPSILON) {
+        min_depth = (EPSILON - b(2)) / a(2);
+        w_min = min_depth * a(2) + b(2);
+    } else if (w_max <= EPSILON && a(2) < -EPSILON) {
+        max_depth = (EPSILON - b(2)) / a(2);
+        w_max = max_depth * a(2) + b(2);
+    }
+    if (min_depth >= max_depth) {
+        return UniformSamples{ 0, xt::empty<size_t>({0, 2}), xt::empty<double>({0, 3}), xt::empty<double>({0}), xt::empty<double>({0}) };
+    }
     
     // Projection of the min depth point onto target
     double u_min = (min_depth * a(0) + b(0)) / w_min;
@@ -66,6 +79,9 @@ UniformSamples NonUniformSpaceSampler::sampleUniformFrom(
 
     // Length of the target epipolar line between the min and max depth points
     double dl = std::sqrt((u_max - u_min) * (u_max - u_min) + (v_max - v_min) * (v_max - v_min));
+    if (dl <= EPSILON) {
+        return UniformSamples{ 0, xt::empty<size_t>({0, 2}), xt::empty<double>({0, 3}), xt::empty<double>({0}), xt::empty<double>({0}) };
+    }
     // Unit step along target epipolar line
     double du = (u_max - u_min) / dl;
     double dv = (v_max - v_min) / dl;
@@ -80,6 +96,7 @@ UniformSamples NonUniformSpaceSampler::sampleUniformFrom(
         
         // Calculate the depth step needed to advance uniformly along target
         double delta_depth = computeDiscretizationStep(u, v, w, a, du, dv);
+        if (!std::isfinite(delta_depth) || delta_depth <= EPSILON) break;
 
         // Save the point if it's within valid coordinates on target
         if (u >= -EPSILON && v >= -EPSILON && u <= max_x + EPSILON && v <= max_y + EPSILON) {

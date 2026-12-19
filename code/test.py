@@ -76,7 +76,7 @@ if __name__ == "__main__":
         #     min_consistent_views=c,
         #     tolerance_thresh=0.02
         # )
-        filter_stage = ce.XConsistencyFilter(c, 0.02)
+        filter_stage = ce.XConsistencyFilter(c, 0.05)
 
         xclouds = {i: p.to_XPointCloud() for i, p in clouds.items()}
         xcameras = {i: im.camera.to_XCamera() for i, im in enumerate(images)}

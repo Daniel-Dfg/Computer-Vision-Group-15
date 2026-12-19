@@ -156,7 +156,7 @@ void export_consistency_filter(nb::module_ &m) {
 
 void export_accuracy(nb::module_ &m) {
     m.def("xcalculate_error", [](
-        const std::vector<const XCamera> &cameras,
+        const std::vector<XCamera> &cameras,
         const XPointCloud &point_cloud, const PyD2 &ground_truth
     ) {
         auto res = xcalculate_error(

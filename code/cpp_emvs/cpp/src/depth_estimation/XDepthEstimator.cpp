@@ -7,7 +7,9 @@
 #include <xtensor/misc/xsort.hpp>
 #include <xtensor-blas/xlinalg.hpp>
 
+#include <algorithm>
 #include <cmath>
+#include <limits>
 
 #include <queue>
 #include <thread>
@@ -36,7 +38,7 @@ std::optional<std::tuple<double, Vec3>> XDepthEstimator::estimateDepthAt(size_t 
         min_depth, max_depth
     );
 
-    if (samples.n_points == 0) return std::nullopt;
+    if (samples.n_points < 3) return std::nullopt;
 
     // Lazy evaluation yippee
     auto f_target_points = samples.image_points;
@@ -55,14 +57,52 @@ std::optional<std::tuple<double, Vec3>> XDepthEstimator::estimateDepthAt(size_t 
     // we need to do that for getting the best anyway
     auto distribution = xt::eval(xt::norm_l2(ref_descriptor - target_descriptor, { 1 }));
 
-    /* ---- 3. Get the best depth and verify confidence ----*/
+    /* ---- 3. Get the best depth with NMS, ratio test, and sub-pixel refinement ----*/
 
-    auto partition = xt::argpartition(distribution, { 0, 1 });
-    size_t first = partition(0), second = partition(1);
+    size_t first = xt::argmin(distribution)();
+    double best_dist = distribution(first);
 
-    // Test if best point is significantly better
-    if (distribution(first) / distribution(second) <= ratio_threshold) {
-        return std::tuple{ f_depths(first), xt::row(f_points_3d, first) };
+    // Non-maximum suppression: exclude samples within the DAISY radius around `first`
+    // so adjacent blurred descriptors don't artificially fail Lowe's ratio test
+    size_t nms_radius = std::max<size_t>(1, target_daisy->getDescriptorSize() / std::max<size_t>(1, sampler.getResolution()));
+    double second_dist = std::numeric_limits<double>::infinity();
+    for (size_t i = 0; i < samples.n_points; i++) {
+        if (i + nms_radius < first || i > first + nms_radius) {
+            if (distribution(i) < second_dist) {
+                second_dist = distribution(i);
+            }
+        }
+    }
+
+    if (!std::isfinite(second_dist) || second_dist <= 0.0) {
+        return std::nullopt;
+    }
+
+    // Test if best point is significantly better than the best non-neighboring peak
+    if (best_dist / second_dist <= ratio_threshold) {
+        double refined_depth = f_depths(first);
+        Vec3 refined_pt = xt::row(f_points_3d, first);
+
+        // Parabolic sub-pixel interpolation around `first`
+        if (first > 0 && first + 1 < samples.n_points) {
+            double d0 = distribution(first - 1);
+            double d1 = best_dist;
+            double d2 = distribution(first + 1);
+            double denom = d0 - 2.0 * d1 + d2;
+            if (denom > 1e-12) {
+                double offset = std::clamp(0.5 * (d0 - d2) / denom, -0.5, 0.5);
+                if (offset >= 0.0) {
+                    refined_depth = (1.0 - offset) * f_depths(first) + offset * f_depths(first + 1);
+                    refined_pt = (1.0 - offset) * xt::row(f_points_3d, first) + offset * xt::row(f_points_3d, first + 1);
+                } else {
+                    double w = -offset;
+                    refined_depth = (1.0 - w) * f_depths(first) + w * f_depths(first - 1);
+                    refined_pt = (1.0 - w) * xt::row(f_points_3d, first) + w * xt::row(f_points_3d, first - 1);
+                }
+            }
+        }
+
+        return std::tuple{ refined_depth, refined_pt };
     } else {
         return std::nullopt;
     }
@@ -115,7 +155,7 @@ xt::xtensor<double, 2> XDepthEstimator::estimateDepth() {
 
     while (!jobs.empty()) {
         // std::cout << jobs.size() << '\n';
-        auto &[y, x, min_depth, max_depth] = jobs.front();
+        auto [y, x, min_depth, max_depth] = jobs.front();
         jobs.pop();
 
         // If point was filled in by a job ahead in the queue, skip
@@ -138,11 +178,11 @@ xt::xtensor<double, 2> XDepthEstimator::estimateDepth() {
 
             if (y > 0 && depths(y-1, x) == 0.) 
                 jobs.emplace(y-1, x, new_min_depth, new_max_depth);
-            if (y < ref_height-2 && depths(y+1, x) == 0.) 
+            if (y < ref_height-1 && depths(y+1, x) == 0.) 
                 jobs.emplace(y+1, x, new_min_depth, new_max_depth);
             if (x > 0 && depths(y, x-1) == 0.) 
                 jobs.emplace(y, x-1, new_min_depth, new_max_depth);
-            if (x < ref_width-2 && depths(y, x+1) == 0.) 
+            if (x < ref_width-1 && depths(y, x+1) == 0.) 
                 jobs.emplace(y, x+1, new_min_depth, new_max_depth);
         } else {
             depths(y, x) = -1.;

@@ -1,3 +1,4 @@
+from __future__ import annotations
 import numpy as np
 from numpy.typing import NDArray
 from pydantic import BaseModel
@@ -5,7 +6,10 @@ from pydantic import BaseModel
 from custom_exceptions.exception import MalformedDataError
 from camera.camera import Camera
 
-import cpp_emvs as ce
+try:
+    import cpp_emvs as ce
+except ImportError:
+    ce = None  # type: ignore[assignment]
 
 """
 Creates a point could from a given set of file formats.

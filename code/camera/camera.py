@@ -1,3 +1,4 @@
+from __future__ import annotations
 from pydantic import model_validator, BaseModel, Field
 import numpy as np
 import numpy.typing as npt
@@ -5,8 +6,11 @@ from enum import IntEnum, auto
 from numpy.typing import NDArray
 from custom_exceptions.exception import MatrixDimensionsError, MatrixValuesError
 from camera.camera_parameters import CamsParamsNames, CamsParamsValues
-from cpp_emvs import XCamera
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
+try:
+    from cpp_emvs import XCamera
+except ImportError:
+    XCamera = None  # type: ignore[assignment,misc]
 
 class Camera(BaseModel):
     id: int = Field(ge=0)
@@ -131,7 +135,7 @@ class Camera(BaseModel):
         normalized = camera_points / camera_points[:, 2:]
         # print("normalized", normalized)
 
-        radial_distortion_factor = self._radial_distortion_factor(normalized)
+        radial_distortion_factor = self._radial_distortion_factor(normalized[:, :2])
         tangential_distortion_factor = np.zeros_like(radial_distortion_factor)
         distorted = normalized * radial_distortion_factor + tangential_distortion_factor
         return (self.K @ distorted.T).T

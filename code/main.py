@@ -3,13 +3,14 @@
 import os
 import time
 import numpy as np
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from matplotlib.backend_bases import MouseButton
 
 from image.dataset import Datasets
 from image.image_loader import load_image, load_images_from_dataset
 from image.image_pairer import ImagePairer
 from daisy_descriptor.daisy_descriptor import DaisyParameters
-from depth_estimation.estimate_depth import estimate_depth
+from depth_estimation.estimate_depth import estimate_depth, ce as cpp_emvs_module
 from depth_estimation.depth_estimator import DepthEstimator
 from depth_estimation.consistency_filter import ConsistencyFilter
 from depth_estimation.non_uniform_space_sampler import NonUniformSpaceSampler
@@ -24,10 +25,10 @@ def run_pipeline(
     dataset=Datasets.FOUNTAIN,
     resolution: int = 8,
     ratio_threshold: float = 0.8,
-    min_consistent_views: int = 2,
-    consistency_tolerance: float = 0.02,
-    voxel_size: float = 0.05,
-    output_ply: str = "output_reconstruction.ply"
+    min_consistent_views: int = 3,
+    consistency_tolerance: float = 0.05,
+    voxel_size: float = 0.02,
+    output_ply: str = "_reconstruction.ply"
 ):
     print(f"=== Starting Multi-View Stereo Pipeline on root='{dataset.root}' ===")
     t0 = time.time()
@@ -49,34 +50,43 @@ def run_pipeline(
     # 3. Dense Epipolar Depth Estimation & Precision Score Calculation
     print("\n[3/5] Estimating pairwise depth maps with DepthEstimator...")
     raw_clouds_by_image: dict[int, list[PointCloud]] = {i: [] for i in range(len(images))}
-    daisy_params = DaisyParameters(R=8, Q=2, T=4, H=4)
+    daisy_params = DaisyParameters(R=15, Q=3, T=8, H=8)
+    use_cpp = cpp_emvs_module is not None
+    if not use_cpp:
+        print("  (cpp_emvs C++ extension not built; using pure-Python DepthEstimator fallback)")
 
-    for idx, pair in enumerate(pairs):
-        print(f"  Estimating pair {idx+1}/{len(pairs)}: Ref Image {pair.ref_id} <-> Target Image {pair.target_id}...")
-        # estimator = DepthEstimator(
-        #     image_pair=pair,
-        #     images=images,
-        #     resolution=resolution,
-        #     min_depth=dataset.min_depth,
-        #     max_depth=dataset.max_depth,
-        #     sigma=1.0,
-        #     ratio_threshold=ratio_threshold,
-        #     daisy_params=daisy_params
-        # )
+    def _estimate_pair(idx: int, pair):
+        if use_cpp:
+            pts = estimate_depth(
+                images[pair.ref_id], images[pair.target_id], pair,
+                daisy_params, resolution, dataset.min_depth, dataset.max_depth,
+                1., ratio_threshold
+            )
+        else:
+            estimator = DepthEstimator(
+                image_pair=pair,
+                images=images,
+                resolution=resolution,
+                min_depth=dataset.min_depth,
+                max_depth=dataset.max_depth,
+                sigma=1.0,
+                ratio_threshold=ratio_threshold,
+                daisy_params=daisy_params
+            )
+            _, pts = estimator.estimate_depth()
+        print(f"  Pair {idx+1}/{len(pairs)} (ref={pair.ref_id}<->target={pair.target_id}): {pts.shape[0]} points")
+        return idx, pair, pts
 
-        # _, points_3d = estimator.estimate_depth()
-        points_3d = estimate_depth(
-            images[pair.ref_id], images[pair.target_id], pair,
-            daisy_params, resolution, dataset.min_depth,dataset.max_depth,
-            1., ratio_threshold
-        )
-        print(f"  Total points: {points_3d.shape[0]}")
-
-        if len(points_3d) > 0:
-            cloud = PointCloud(points=points_3d)
-            baseline_rad = np.deg2rad(pair.baseline_angle_deg)
-            cloud.compute_precision_scores(images[pair.ref_id].camera, baseline_rad)
-            raw_clouds_by_image[pair.ref_id].append(cloud)
+    num_workers = min(len(pairs), os.cpu_count() or 1, 2)
+    with ThreadPoolExecutor(max_workers=num_workers) as pool:
+        futures = [pool.submit(_estimate_pair, idx, pair) for idx, pair in enumerate(pairs)]
+        for future in as_completed(futures):
+            idx, pair, points_3d = future.result()
+            if len(points_3d) > 0:
+                cloud = PointCloud(points=points_3d)
+                baseline_rad = np.deg2rad(pair.baseline_angle_deg)
+                cloud.compute_precision_scores(images[pair.ref_id].camera, baseline_rad)
+                raw_clouds_by_image[pair.ref_id].append(cloud)
 
     # Consolidate candidate clouds per reference view
     candidate_clouds: dict[int, PointCloud] = {}
@@ -123,7 +133,7 @@ def run_pipeline(
     final_cloud = voxel_filter.filter(valid_clouds)
     print(f"Final merged point cloud contains {len(final_cloud.points)} points.")
 
-    out_path = os.path.join(project_root, output_ply)
+    out_path = os.path.join(project_root, dataset.root + output_ply)
     final_cloud.to_ply(out_path)
     print(f"\nSuccessfully exported point cloud to: {out_path}")
     print(f"Pipeline completed in {time.time() - t0:.2f} seconds.")
@@ -135,4 +145,7 @@ def run_pipeline(
     # print(errors)
 
 if __name__ == "__main__":
-    run_pipeline(dataset=Datasets.FOUNTAIN)
+    run_pipeline(
+        dataset=Datasets.BLENDER_SCENE,
+        resolution=2,
+    )

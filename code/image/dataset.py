@@ -110,7 +110,7 @@ class Datasets:
 
     BLENDER_SCENE = DatasetInfo(
         root="home_made",
-        image_ids=5,
+        image_ids=9,
 
         camera_directory="cameras",
         image_directory="images",
@@ -120,8 +120,8 @@ class Datasets:
         image_format="{:04}.png",
         calibration_point_format=None,
 
-        image_width=1024,
-        image_height=1024,
+        image_width=2048,
+        image_height=2048,
 
         min_depth=0.5, max_depth=25.,
 

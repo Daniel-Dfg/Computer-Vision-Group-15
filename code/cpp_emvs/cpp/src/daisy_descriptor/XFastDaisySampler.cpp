@@ -113,9 +113,10 @@ XFastDaisySampler::XFastDaisySampler(const XDaisyParameters &params, const xt::x
 }
 
 void XFastDaisySampler::setDescriptorRotation(double angle) {
+    // True 2D rotation in (y, x) coordinates: y' = cos(a)*y + sin(a)*x, x' = -sin(a)*y + cos(a)*x
     xt::xtensor_fixed<double, xt::xshape<2, 2>> rotmat {
-        {-std::sin(angle), std::cos(angle)},
-        {std::cos(angle), std::sin(angle)}
+        { std::cos(angle), std::sin(angle)},
+        {-std::sin(angle), std::cos(angle)}
     };
 
     for (size_t i = 0; i < grid_point_count; i++) {
@@ -130,20 +131,31 @@ xt::xtensor<double, 1> XFastDaisySampler::getDescriptorAtPoint(size_t x, size_t 
 
     xt::xtensor<double, 2> descriptor = xt::zeros<double>({ grid_point_count, H });
 
+    // Compute orientation bin shift and linear interpolation weights for `angle`
+    double bin_shift = std::fmod(angle / (2.0 * M_PI) * (double)H, (double)H);
+    if (bin_shift < 0.0) bin_shift += (double)H;
+    size_t b0 = (size_t)std::floor(bin_shift) % H;
+    double frac = bin_shift - std::floor(bin_shift);
+
+    auto sample_rotated_hist = [&](size_t rq, size_t gy, size_t gx, auto dst_row) {
+        for (size_t hq = 0; hq < H; hq++) {
+            size_t idx0 = (hq + b0) % H;
+            size_t idx1 = (idx0 + 1) % H;
+            dst_row(hq) = (1.0 - frac) * maps(rq, idx0, gy, gx) + frac * maps(rq, idx1, gy, gx);
+        }
+    };
+
     UintVec2 offset { y + descriptor_size, x + descriptor_size };
     UintVec2 grid_pos = xt::row(oriented_grid_points, 0) + offset;
 
-    xt::row(descriptor, 0) = xt::view(maps,0, xt::all(), grid_pos(0), grid_pos(1));
+    sample_rotated_hist(0, grid_pos(0), grid_pos(1), xt::row(descriptor, 0));
 
     for (size_t rq = 0; rq < Q; rq++) {
         for (size_t tq = 0; tq < T; tq++) {
             size_t grid_point_index = rq * T + tq + 1;
 
             xt::view(grid_pos, xt::all()) = xt::row(oriented_grid_points, grid_point_index) + offset;
-            
-            xt::view(descriptor, grid_point_index, xt::all()) = xt::view(maps,
-                rq, xt::all(), grid_pos(0), grid_pos(1)
-            );
+            sample_rotated_hist(rq, grid_pos(0), grid_pos(1), xt::view(descriptor, grid_point_index, xt::all()));
         }
     }
 
@@ -164,12 +176,25 @@ xt::xtensor<double, 2> XFastDaisySampler::getDescriptorsAtPoints(xt::xtensor<siz
     size_t n_points = points.shape(0);
     xt::xarray<double> descriptors(xt::xarray<double>::shape_type({ n_points, grid_point_count, H }));
 
+    double bin_shift = std::fmod(angle / (2.0 * M_PI) * (double)H, (double)H);
+    if (bin_shift < 0.0) bin_shift += (double)H;
+    size_t b0 = (size_t)std::floor(bin_shift) % H;
+    double frac = bin_shift - std::floor(bin_shift);
+
+    auto sample_rotated_hist = [&](size_t rq, size_t gy, size_t gx, auto dst_row) {
+        for (size_t hq = 0; hq < H; hq++) {
+            size_t idx0 = (hq + b0) % H;
+            size_t idx1 = (idx0 + 1) % H;
+            dst_row(hq) = (1.0 - frac) * maps(rq, idx0, gy, gx) + frac * maps(rq, idx1, gy, gx);
+        }
+    };
+
     auto offsets = points + descriptor_size;
 
     xt::xtensor<size_t, 2> grid_pos = xt::row(oriented_grid_points, 0) + offsets;
     
     for (size_t i = 0; i < n_points; i++) {
-        xt::view(descriptors, i, 0, xt::all()) = xt::view(maps, 0, xt::all(), grid_pos(i, 0), grid_pos(i, 1));
+        sample_rotated_hist(0, grid_pos(i, 0), grid_pos(i, 1), xt::view(descriptors, i, 0, xt::all()));
     }
 
     for (size_t rq = 0; rq < Q; rq++) {
@@ -179,15 +204,21 @@ xt::xtensor<double, 2> XFastDaisySampler::getDescriptorsAtPoints(xt::xtensor<siz
             xt::view(grid_pos, xt::all()) = xt::row(oriented_grid_points, grid_point_index) + offsets;
 
             for (size_t i = 0; i < n_points; i++) {
-                xt::view(descriptors, i, grid_point_index, xt::all()) = xt::view(maps, rq, xt::all(), grid_pos(i, 0), grid_pos(i, 1));
+                sample_rotated_hist(rq, grid_pos(i, 0), grid_pos(i, 1), xt::view(descriptors, i, grid_point_index, xt::all()));
             }
         }
     }
 
     descriptors.reshape({ n_points, grid_point_count * H });
     
-    // Normalize
-    return descriptors / xt::view(xt::sum(descriptors, 1), xt::all(), xt::newaxis());
+    // Normalize safely (avoid NaN on zero-sum descriptors in flat regions)
+    auto sums = xt::eval(xt::sum(descriptors, 1));
+    for (size_t i = 0; i < n_points; i++) {
+        if (sums(i) > 0.0) {
+            xt::view(descriptors, i, xt::all()) /= sums(i);
+        }
+    }
+    return descriptors;
 }
 
 // void XFastDaisySampler::setImage(xt::xtensor<std::uint8_t, 2> image) {

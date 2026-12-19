@@ -52,10 +52,10 @@ xt::xtensor<double, 2> XCamera::worldPointsToCameraSpace(const xt::xtensor<doubl
 xt::xtensor<double, 2> XCamera::projectCameraPoints(const xt::xtensor<double, 2> &points) const {
     // printf("1\n");
     auto normalized = xt::eval(points / xt::view(xt::col(points, 2), xt::all(), xt::newaxis()));
-    // printf("2\n");
 
-    // Add axis to keep column
-    auto radial_dist_factor = xt::view(radialDistortionFactor(points), xt::all(), xt::newaxis());
+    // Compute radial distortion using 2D normalized coordinates (x_n, y_n), not 3D camera points
+    auto normalized_2d = xt::view(normalized, xt::all(), xt::range(0, 2));
+    auto radial_dist_factor = xt::view(radialDistortionFactor(normalized_2d), xt::all(), xt::newaxis());
     // printf("3\n");
     // Unimplemented
     auto tangential_dist_factor = xt::zeros_like(radial_dist_factor);

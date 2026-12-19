@@ -42,7 +42,9 @@ class NonUniformSpaceSampler(BaseModel):
     #     point_3d = self.ref.C + depth * direction
 
     def compute_discretization_step(self, depth: float, u: float, v: float, w: float, a: NDArray[np.float64], du: float, dv: float) -> np.float64:
-        if abs(du) != 0:
+        # Choose the axis with the larger epipolar step, like the C++ sampler:
+        # avoids dividing by ~0 on vertical/horizontal epipolar lines
+        if abs(du) > abs(dv):
             return np.float64((w * self.r * du) / (a[0] - a[2] * (u + self.r * du)))
         else:
             return np.float64((w * self.r * dv) / (a[1] - a[2] * (v + self.r * dv)))
@@ -78,18 +80,32 @@ class NonUniformSpaceSampler(BaseModel):
 
         # print(b)
 
-        # This is the depth of the world point depth_min along X, from camera target
-        w_min: np.float64 = min_depth * a[2] + b[2]  
+        # Clip [min_depth, max_depth] to the portion strictly in front of the target camera (w > EPSILON)
+        EPSILON = 1e-6
+        w_min: np.float64 = min_depth * a[2] + b[2]
+        w_max: np.float64 = max_depth * a[2] + b[2]
+        if w_min <= EPSILON and w_max <= EPSILON:
+            return UniformSamples(np.empty((0, 2), dtype=np.int32), np.empty((0, 3)), np.empty((0,)), np.empty((0,)))
+        if w_min <= EPSILON and a[2] > EPSILON:
+            min_depth = float((EPSILON - b[2]) / a[2])
+            w_min = min_depth * a[2] + b[2]
+        elif w_max <= EPSILON and a[2] < -EPSILON:
+            max_depth = float((EPSILON - b[2]) / a[2])
+            w_max = max_depth * a[2] + b[2]
+        if min_depth >= max_depth:
+            return UniformSamples(np.empty((0, 2), dtype=np.int32), np.empty((0, 3)), np.empty((0,)), np.empty((0,)))
 
         # These are the projections onto camera target of the min and max depth along X
         u_min: np.float64 = (min_depth * a[0] + b[0])/w_min
         v_min: np.float64 = (min_depth * a[1] + b[1])/w_min
 
-        u_max: np.float64 = (max_depth * a[0] + b[0])/(max_depth * a[2] + b[2])
-        v_max: np.float64 = (max_depth * a[1] + b[1])/(max_depth * a[2] + b[2])
+        u_max: np.float64 = (max_depth * a[0] + b[0])/w_max
+        v_max: np.float64 = (max_depth * a[1] + b[1])/w_max
 
         # Slope of the epipolar line on camera target
         dl = sqrt((u_max - u_min)**2 + (v_max - v_min)**2)
+        if dl <= EPSILON:
+            return UniformSamples(np.empty((0, 2), dtype=np.int32), np.empty((0, 3)), np.empty((0,)), np.empty((0,)))
         du = (u_max - u_min)/dl
         dv = (v_max - v_min)/dl
         
@@ -115,6 +131,8 @@ class NonUniformSpaceSampler(BaseModel):
             # Calculate depth difference (these two are equal, just choose depending on 
             # if using du would error due to vertical epipolar line)
             delta_depth = self.compute_discretization_step(depth, u, v, w, a, du, dv)
+            if not np.isfinite(delta_depth) or delta_depth <= EPSILON:
+                break
 
             rel_discretization_error = abs(delta_depth) / depth if depth > 0 else np.float64(0.)
             discretization_errors.append(rel_discretization_error)

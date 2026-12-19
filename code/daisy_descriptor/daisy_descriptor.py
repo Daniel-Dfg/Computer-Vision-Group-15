@@ -1,8 +1,13 @@
+from __future__ import annotations
 """
 This file will most likely contain a way to validate a proposed DAISY descriptor,
 as the Camera class is a "validator" for proposed K, R, C matrices.
 """
-from cpp_emvs import XDaisyParameters, XFastDaisySampler
+try:
+    from cpp_emvs import XDaisyParameters, XFastDaisySampler
+except ImportError:
+    XDaisyParameters = None  # type: ignore[assignment,misc]
+    XFastDaisySampler = None  # type: ignore[assignment,misc]
 
 from pydantic import BaseModel, Field
 import numpy as np
@@ -139,14 +144,33 @@ class DaisyDescriptor(BaseModel):
         """Sets the orientation of the descriptor, i.e. rotates the sampling points by the given angle in radians.
         """
         self._oriented_grid_points = np.empty_like(self._grid_points, dtype=int)
+        self._orientation_angle = float(angle)
         
-        rotation_matrix = np.array([[-np.sin(angle), np.cos(angle)], [np.cos(angle), np.sin(angle)]])
+        # True 2D rotation in (y, x) coordinates: det = +1
+        rotation_matrix = np.array([[np.cos(angle), np.sin(angle)], [-np.sin(angle), np.cos(angle)]])
 
         for i in range(self._grid_point_count):
             point = np.round(rotation_matrix @ self._grid_points[i])
 
             self._oriented_grid_points[i] = point
         
+    def _sample_rotated_hist(self, rq: int, gy: npt.NDArray | int, gx: npt.NDArray | int) -> npt.NDArray[np.float64]:
+        """Samples orientation histograms at (gy, gx) and shifts/interpolates bins by `_orientation_angle`."""
+        angle = getattr(self, "_orientation_angle", 0.0)
+        bin_shift = (angle / (2.0 * np.pi) * self.H) % self.H
+        b0 = int(np.floor(bin_shift)) % self.H
+        frac = bin_shift - np.floor(bin_shift)
+
+        idx0 = (np.arange(self.H) + b0) % self.H
+        idx1 = (idx0 + 1) % self.H
+
+        if np.ndim(gy) == 0:
+            return (1.0 - frac) * self._convolved_orientations[rq, idx0, gy, gx] + frac * self._convolved_orientations[rq, idx1, gy, gx]
+        # Vectorized: result shape (n_points, H)
+        v0 = self._convolved_orientations[rq][:, gy, gx][idx0].T
+        v1 = self._convolved_orientations[rq][:, gy, gx][idx1].T
+        return (1.0 - frac) * v0 + frac * v1
+
     def get_descriptor_at_point(self, x: int, y: int) -> npt.NDArray[np.float64]:
         """Calculate descriptor at a given point, at the descriptor's current orientation.
 
@@ -159,14 +183,14 @@ class DaisyDescriptor(BaseModel):
         offset = np.array([y + self.descriptor_size, x + self.descriptor_size])
 
         grid_y, grid_x = self._oriented_grid_points[0] + offset
-        descriptor[0] = self._convolved_orientations[0, :, grid_y, grid_x]
+        descriptor[0] = self._sample_rotated_hist(0, int(grid_y), int(grid_x))
 
         for rq in range(self.Q):
             for tq in range(self.T):
                 grid_point_index = rq * self.T + tq + 1
                 grid_y, grid_x = self._oriented_grid_points[grid_point_index] + offset
 
-                descriptor[grid_point_index] = self._convolved_orientations[rq, :, grid_y, grid_x]
+                descriptor[grid_point_index] = self._sample_rotated_hist(rq, int(grid_y), int(grid_x))
 
         descriptor = descriptor.flatten()
 
@@ -187,12 +211,9 @@ class DaisyDescriptor(BaseModel):
         descriptors = np.zeros((n_points, self._grid_point_count, self.H))
 
         offset_points = points + self.descriptor_size
-        # print(offset_points)
 
         grid_points = self._oriented_grid_points[0] + offset_points
-        descriptors[:, 0] = self._convolved_orientations[0, :, grid_points[:, 0], grid_points[:, 1]]
-
-        # print(descriptors)
+        descriptors[:, 0] = self._sample_rotated_hist(0, grid_points[:, 0], grid_points[:, 1])
 
         for rq in range(self.Q):
             for tq in range(self.T):
@@ -200,11 +221,12 @@ class DaisyDescriptor(BaseModel):
                 # These are the points at which we get the descriptors
                 grid_points = self._oriented_grid_points[grid_point_index] + offset_points
 
-                descriptors[:, grid_point_index, :] = self._convolved_orientations[rq, :, grid_points[:, 0], grid_points[:, 1]]
+                descriptors[:, grid_point_index, :] = self._sample_rotated_hist(rq, grid_points[:, 0], grid_points[:, 1])
 
         descriptors = descriptors.reshape(n_points, -1)
 
-        return descriptors / np.sum(descriptors, axis=1)[:, np.newaxis]
+        sums = np.sum(descriptors, axis=1, keepdims=True)
+        return np.divide(descriptors, sums, out=np.zeros_like(descriptors), where=sums > 0)
 
     def calculate_all_descriptors(self, angle: float):
         """Calculate descriptors for the entire image at once, at a given angle.

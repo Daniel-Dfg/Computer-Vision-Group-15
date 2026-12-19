@@ -133,19 +133,6 @@ class DepthEstimator(BaseModel):
         probabilities = np.linalg.norm(ref_descriptor - target_descriptors, axis=1)
         # probabilities = np.exp(-np.linalg.norm(ref_descriptor - target_descriptors, axis=1) / self.sigma)
 
-        if y == 500 and x == 500: 
-            print("python :")
-            # print(f"ref angle = {ref_angle}")
-            # rotation_matrix = np.array([[-np.sin(ref_angle), np.cos(ref_angle)], [np.cos(ref_angle), np.sin(ref_angle)]])
-
-            # print("rotmat =", rotation_matrix)
-            # print("grid_point =", self._ref_daisy._grid_points[1])
-            # print("dot =", rotation_matrix @ self._ref_daisy._grid_points[1])
-
-            # print(self._ref_daisy._oriented_grid_points)
-
-            print(probabilities)
-
         return self.DepthDistribution(
             probabilities, 
             points_3d[bounds_filter], depths[bounds_filter], 
@@ -170,21 +157,37 @@ class DepthEstimator(BaseModel):
 
         # -- Non-max suppression -- #
 
-        # temp_first = np.argmin(dist.probabilities)
-        # temp_first_value = dist.probabilities[temp_first]
+        first = int(np.argmin(dist.probabilities))
+        best_dist = dist.probabilities[first]
+        nms_radius = max(1, int(np.ceil(self._target_daisy.descriptor_size / max(1, self._sampler.r))))
 
-        # r = int(np.floor(self._target_daisy.descriptor_size / self._sampler.r))
+        masked = dist.probabilities.copy()
+        masked[max(0, first - nms_radius) : min(len(masked), first + nms_radius + 1)] = np.inf
+        second_dist = float(np.min(masked))
 
-        # dist.probabilities[max(0, temp_first-r) : min(len(dist.probabilities), temp_first+r+1)] = np.nan
-        # dist.probabilities[temp_first] = temp_first_value
+        if not np.isfinite(second_dist) or second_dist <= 0.0:
+            return None
 
-        # -- Confidence filtering -- #
+        # -- Confidence filtering & parabolic sub-pixel refinement -- #
 
-        first, second = np.argpartition(dist.probabilities, 2)[:2]
-
-        if dist.probabilities[first] / dist.probabilities[second] <= self.ratio_threshold:
-        # if dist.probabilities[first] / dist.probabilities[second] >= self.ratio_threshold:
-            return (dist.depths[first], dist.points_3d[first], dist.target_points[first]) # type: ignore
+        if best_dist / second_dist <= self.ratio_threshold:
+            refined_depth = dist.depths[first]
+            refined_pt = dist.points_3d[first]
+            if 0 < first < len(dist.probabilities) - 1:
+                d0 = dist.probabilities[first - 1]
+                d1 = best_dist
+                d2 = dist.probabilities[first + 1]
+                denom = d0 - 2.0 * d1 + d2
+                if denom > 1e-12:
+                    offset = float(np.clip(0.5 * (d0 - d2) / denom, -0.5, 0.5))
+                    if offset >= 0.0:
+                        refined_depth = (1.0 - offset) * dist.depths[first] + offset * dist.depths[first + 1]
+                        refined_pt = (1.0 - offset) * dist.points_3d[first] + offset * dist.points_3d[first + 1]
+                    else:
+                        w = -offset
+                        refined_depth = (1.0 - w) * dist.depths[first] + w * dist.depths[first - 1]
+                        refined_pt = (1.0 - w) * dist.points_3d[first] + w * dist.points_3d[first - 1]
+            return (refined_depth, refined_pt, dist.target_points[first]) # type: ignore
         else:
             return None
 

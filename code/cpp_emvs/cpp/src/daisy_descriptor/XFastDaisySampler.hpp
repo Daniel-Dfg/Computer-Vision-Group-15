@@ -48,6 +48,7 @@ class XFastDaisySampler {
     void setDescriptorRotation(double angle);
 
 public:
+    size_t getDescriptorSize() const { return descriptor_size; }
     XFastDaisySampler(const XDaisyParameters &param, xt::xtensor<double, 4> maps);
     ~XFastDaisySampler() = default;
 

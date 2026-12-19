@@ -8,6 +8,6 @@
 #include <vector>
 
 xt::xtensor<double, 1> xcalculate_error(
-    const std::vector<const XCamera> &cameras,
+    const std::vector<XCamera> &cameras,
     const XPointCloud &point_cloud, const xt::xtensor<double, 2> &ground_truth
 );

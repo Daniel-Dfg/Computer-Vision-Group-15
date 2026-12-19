@@ -5,14 +5,16 @@
 
 #include <xtensor/views/xview.hpp>
 #include <xtensor/views/xindex_view.hpp>
+#include <limits>
 
 using namespace xt::placeholders;
 
 xt::xtensor<double, 1> xcalculate_error(
-    const std::vector<const XCamera> &cameras,
+    const std::vector<XCamera> &cameras,
     const XPointCloud &point_cloud, const xt::xtensor<double, 2> &ground_truth
 ) {
     xt::xtensor<double, 2> errors = xt::empty<double>({ point_cloud.size(), cameras.size() });
+    errors.fill(std::numeric_limits<double>::infinity());
 
     for (size_t i = 0; i < cameras.size(); i++) {
         std::cout << "camera i = " << i << '\n';

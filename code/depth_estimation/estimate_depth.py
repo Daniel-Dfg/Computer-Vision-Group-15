@@ -1,4 +1,7 @@
-import cpp_emvs as ce
+try:
+    import cpp_emvs as ce
+except ImportError:
+    ce = None  # type: ignore[assignment]
 
 from image.image_data import ImageData
 from image.image_pair import ImagePair
