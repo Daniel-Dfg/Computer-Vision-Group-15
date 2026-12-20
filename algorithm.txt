@@ -1,0 +1,50 @@
+Algorithm 1: Multi-View Stereo Pipeline
+
+ 1: procedure RUN_PIPELINE(images, cameras, min_depth, max_depth)
+ 2:
+ 3:   // STEP 1: Image pairing 
+ 4:   pairs <- []
+ 5:   FOR each image i DO
+ 6:     FOR each other image j DO
+ 7:       b <- baseline_angle(cameras[i], cameras[j])
+ 8:       s <- scale_ratio(cameras[i], cameras[j])
+ 9:       IF 10 <= b <= 30 and 0.8 <= s <= 1.2 then
+10:         candidates.append((j, |1 - s|))
+11:     sort candidates by |1 - s|
+12:     pairs.append(top 2 candidates FOR i)
+13:
+14:   // STEP 2: Depth estimation (one depth map per pair)
+15:   FOR each pair (i, j) in pairs DO
+16:     D_ref    <- BUILD_DAISY(images[i])
+17:     D_target <- BUILD_DAISY(images[j])
+18:     queue <- evenly spaced "seed" pixels (50x50 grid) with range [min_depth, max_depth]
+19:     while queue not empty DO
+20:       (x, y, d_min, d_max) <- queue.pop()
+21:       IF pixel (x, y) already estimated: skip
+22:       samples <- sample_epipolar_line(x, y, d_min, d_max, cameras[i], cameras[j])
+23:       distances <- L2(D_ref[x,y] - D_target[samples])
+24:       best <- argmin(distances)
+25:       second <- min distance outside neighborhood of best
+26:       IF distances[best] / second <= 0.8 then
+27:         depth[i][x,y] <- depths[best]
+28:         push unestimated neighbors with range [depth - 2.5, depth + 2.5]
+29:     clouds[i] <- 3D points from accepted depths in depth[i]
+30:
+31:   // STEP 3: Multi-view consistency filtering
+32:   FOR each reference image i DO
+33:     neighbors <- 10 closest images by scale ratio
+34:     FOR each candidate point X in clouds[i] DO
+35:       votes <- 0
+36:       FOR each neighbor j DO
+37:         project X into camera j -> depth d_proj
+38:         d_map <- nearest stored depth in clouds[j]
+39:         IF |d_proj - d_map| / d_map <= 0.05 then
+40:           votes <- votes + 1
+41:       IF votes >= 3 then keep X
+42:
+43:   // STEP 4: Voxel merge
+44:   partition 3D space into voxels of size 0.005
+45:   FOR each voxel DO
+46:     keep point with highest precision score q(X) = f * sin(theta) / |X - C|
+47:
+48:   return merged point cloud
