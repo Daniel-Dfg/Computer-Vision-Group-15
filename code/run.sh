@@ -2,10 +2,18 @@
 
 while (( $# >= 1 )); do 
     case $1 in
-        --vcpkg-path) VCPKG_PATH=$2;;
+        --vcpkg-path)
+            VCPKG_PATH=$2
+            shift
+            shift
+        ;;
+        --dataset)
+            DATASET=$2
+            shift
+            shift
+        ;;
     *) break;
     esac;
-    shift
 done
 
 if [[ ! -n $VCPKG_PATH ]]; then
@@ -65,5 +73,9 @@ echo "C++ compiled and installed."
 
 echo "Running main.py..."
 
-$PYTHON $CURRENT_PATH/main.py
+if [[ ! -n $DATASET ]]; then
+    echo -e "-- No dataset given. Using default (\"home_made\")..."
+    DATASET="home_made"
+fi
 
+$PYTHON $CURRENT_PATH/main.py --dataset $DATASET

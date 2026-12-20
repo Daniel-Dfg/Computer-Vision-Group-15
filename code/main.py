@@ -20,14 +20,16 @@ from accuracy_check.calculate_error import calculate_error
 
 from util.plot import plot_camera, plot_common_visible_points, plot_placed_spheres, plot_points, plot_sphere, plot_visible_points
 
+import cpp_emvs as ce
+
 def run_pipeline(
     dataset=Datasets.FOUNTAIN,
     resolution: int = 8,
     ratio_threshold: float = 0.8,
-    min_consistent_views: int = 2,
+    min_consistent_views: int = 3,
     consistency_tolerance: float = 0.02,
-    voxel_size: float = 0.05,
-    output_ply: str = "output_reconstruction.ply"
+    voxel_size: float = 0.02,
+    output_ply: str = "_reconstruction.ply"
 ):
     print(f"=== Starting Multi-View Stereo Pipeline on root='{dataset.root}' ===")
     t0 = time.time()
@@ -71,6 +73,7 @@ def run_pipeline(
             1., ratio_threshold
         )
         print(f"  Total points: {points_3d.shape[0]}")
+        print(f"  Total time elapsed: {time.time() - t0:.2f} seconds.")
 
         if len(points_3d) > 0:
             cloud = PointCloud(points=points_3d)
@@ -103,11 +106,27 @@ def run_pipeline(
 
     # 4. Multi-View Consistency Filtering
     print("\n[4/5] Applying Multi-View Consistency Filter...")
-    filter_stage = ConsistencyFilter(
+    filter_stage = ce.XConsistencyFilter(
         min_consistent_views=min_consistent_views,
         tolerance_thresh=consistency_tolerance
     )
-    filtered_clouds = filter_stage.filter(clouds=candidate_clouds, images=images, pairer=pairer)
+
+    # To C++ bindings
+    xclouds = {i: p.to_XPointCloud() for i, p in candidate_clouds.items()}
+    xcameras = {i: im.camera.to_XCamera() for i, im in enumerate(images)}
+
+    # Get closest cameras to each image
+    closest_neighbors: dict[int, list[int]] = {}
+    
+    for i in range(len(images)):
+        others = [other for other in candidate_clouds.keys() if other != i]
+        others.sort(key=lambda other, im = i: abs(1. - pairer.compute_scale_ratio(images[im], images[other], pairer.MIN_DEPTH, pairer.MAX_DEPTH)))
+        
+        closest_neighbors[i] = others
+
+    filtered_xclouds = filter_stage.filter(xclouds, xcameras, closest_neighbors)
+    filtered_clouds = {i: PointCloud.from_XPointCloud(pc) for i, pc in filtered_xclouds.items()}
+
     total_consistent = sum(len(c.points) for c in filtered_clouds.values())
     print(f"Points remaining after consistency check: {total_consistent}")
 
@@ -123,7 +142,7 @@ def run_pipeline(
     final_cloud = voxel_filter.filter(valid_clouds)
     print(f"Final merged point cloud contains {len(final_cloud.points)} points.")
 
-    out_path = os.path.join(project_root, output_ply)
+    out_path = os.path.join(project_root, dataset.root + output_ply)
     final_cloud.to_ply(out_path)
     print(f"\nSuccessfully exported point cloud to: {out_path}")
     print(f"Pipeline completed in {time.time() - t0:.2f} seconds.")
@@ -135,4 +154,14 @@ def run_pipeline(
     # print(errors)
 
 if __name__ == "__main__":
-    run_pipeline(dataset=Datasets.FOUNTAIN)
+    import sys, argparse
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--dataset", choices=Datasets.all_roots())
+    args = parser.parse_args(sys.argv[1:])
+
+    dataset = Datasets.get_from_root(args.dataset)
+
+    run_pipeline(
+        dataset=dataset if dataset is not None else Datasets.BLENDER_SCENE
+    )
