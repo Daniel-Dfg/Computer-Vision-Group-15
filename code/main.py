@@ -113,11 +113,31 @@ def run_pipeline(
 
     # 4. Multi-View Consistency Filtering
     print("\n[4/5] Applying Multi-View Consistency Filter...")
-    filter_stage = ConsistencyFilter(
-        min_consistent_views=min_consistent_views,
-        tolerance_thresh=consistency_tolerance
-    )
-    filtered_clouds = filter_stage.filter(clouds=candidate_clouds, images=images, pairer=pairer)
+    if use_cpp:
+        filter_stage = cpp_emvs_module.XConsistencyFilter(min_consistent_views, consistency_tolerance)
+
+        xclouds = {i: p.to_XPointCloud() for i, p in candidate_clouds.items()}
+        xcameras = {i: im.camera.to_XCamera() for i, im in enumerate(images)}
+
+        closest_neighbors: dict[int, list[int]] = {}
+        
+        for i in range(len(images)):
+            others = [other for other in candidate_clouds.keys() if other != i]
+            others.sort(key=lambda other, im = i: 
+                abs(1. - pairer.compute_scale_ratio(images[im], images[other], pairer.MIN_DEPTH, pairer.MAX_DEPTH))
+            )
+            
+            closest_neighbors[i] = others
+
+        filtered_xclouds = filter_stage.filter(xclouds, xcameras, closest_neighbors)
+        filtered_clouds = {i: PointCloud.from_XPointCloud(c) for i, c in filtered_xclouds.items()}
+    else:
+        filter_stage = ConsistencyFilter(
+            min_consistent_views=min_consistent_views,
+            tolerance_thresh=consistency_tolerance
+        )
+        filtered_clouds = filter_stage.filter(clouds=candidate_clouds, images=images, pairer=pairer)
+    
     total_consistent = sum(len(c.points) for c in filtered_clouds.values())
     print(f"Points remaining after consistency check: {total_consistent}")
 
@@ -145,7 +165,14 @@ def run_pipeline(
     # print(errors)
 
 if __name__ == "__main__":
+    import sys, argparse
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--dataset", choices=Datasets.all_roots())
+    args = parser.parse_args(sys.argv[1:])
+
+    dataset = Datasets.get_from_root(args.dataset)
+
     run_pipeline(
-        dataset=Datasets.BLENDER_SCENE,
-        resolution=2,
+        dataset=dataset if dataset is not None else Datasets.BLENDER_SCENE
     )

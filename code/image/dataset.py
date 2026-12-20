@@ -37,40 +37,28 @@ class DatasetInfo(BaseModel):
             return id in self.image_ids
 
 class Datasets:
-    BRUSSEL = DatasetInfo(
-        root="brussel",
-        image_ids=[0, 1, 4],
+    # ---- Helpers ---- #
 
-        camera_directory=".",
-        image_directory=".",
-        calibration_point_directory=".",
+    @staticmethod
+    def all_datasets() -> list[DatasetInfo]:
+        return [
+            Datasets.FOUNTAIN,
+            Datasets.BLENDER_SCENE,
+        ]
 
-        camera_format="rdimage.{:03}.ppm.camera",
-        image_format="rdimage.{:03}.ppm",
-        calibration_point_format="rdimage.{:03}.ppm.3Dpoints",
+    @staticmethod
+    def get_from_root(root_name: str) -> DatasetInfo | None:
+        for ds in Datasets.all_datasets():
+            if ds.root == root_name:
+                return ds
 
-        image_width=3072, image_height=2048,
-        min_depth=0.5, max_depth=25.,
+        return None
 
-        ground_truth=None
-    )
-    RATHAUS = DatasetInfo(
-        root="rathaus",
-        image_ids=7,
+    @staticmethod
+    def all_roots() -> list[str]:
+        return [ds.root for ds in Datasets.all_datasets()]
 
-        camera_directory=".",
-        image_directory=".",
-        calibration_point_directory=".",
-
-        camera_format="rdimage.{:03}.ppm.camera",
-        image_format="rdimage.{:03}.ppm",
-        calibration_point_format="rdimage.{:03}.ppm.3Dpoints",
-
-        image_width=3072, image_height=2048,
-        min_depth=0.5, max_depth=25.,
-
-        ground_truth=None
-    )
+    # ---- Datasets ---- #
 
     FOUNTAIN = DatasetInfo(
         root="fountain-p11",

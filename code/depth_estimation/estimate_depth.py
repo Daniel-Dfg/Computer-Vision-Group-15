@@ -25,6 +25,9 @@ def estimate_depth(
     Returns:
         npt.NDArray[np.float64]: _description_
     """
+    if ce is None:
+        raise RuntimeError("Tried to use C++ implementation without compiling")
+
     ref_daisy = DaisyDescriptor(params=daisy_params.scale(pair.scale_ratio))
     target_daisy = DaisyDescriptor(params=daisy_params)
 
