@@ -97,6 +97,78 @@ class Datasets:
         ground_truth=None
     )
 
+    HERZJEZU_LARGE = DatasetInfo(
+    root="herzjesu_dense_large",
+    image_ids=25,
+
+    camera_directory="cameras",
+    image_directory="images",
+    calibration_point_directory=None,
+
+    camera_format="{:04}.png.camera",
+    image_format="{:04}.png",
+    calibration_point_format=None,
+
+    image_width=3072, image_height=2048,
+    min_depth=0.5, max_depth=25.,
+
+    ground_truth=None
+    )
+
+    CASTLE_ENTRY_DENSE = DatasetInfo(
+    root="castle_entry_dense",
+    image_ids=10,
+
+    camera_directory="cameras",
+    image_directory="images",
+    calibration_point_directory=None,
+
+    camera_format="{:04}.png.camera",
+    image_format="{:04}.png",
+    calibration_point_format=None,
+
+    image_width=3072, image_height=2048,
+    min_depth=0.5, max_depth=25.,
+
+    ground_truth=None
+    )
+
+    CASTLE_DENSE = DatasetInfo(
+    root="castle_dense",
+    image_ids=19,
+
+    camera_directory="cameras",
+    image_directory="images",
+    calibration_point_directory=None,
+
+    camera_format="{:04}.png.camera",
+    image_format="{:04}.png",
+    calibration_point_format=None,
+
+    image_width=3072, image_height=2048,
+    min_depth=0.5, max_depth=25.,
+
+    ground_truth=None
+    )
+
+    CASTLE_DENSE_LARGE = DatasetInfo(
+    root="castle_dense_arge",
+    image_ids=30,
+
+    camera_directory="cameras",
+    image_directory="images",
+    calibration_point_directory=None,
+
+    camera_format="{:04}.png.camera",
+    image_format="{:04}.png",
+    calibration_point_format=None,
+
+    image_width=3072, image_height=2048,
+    min_depth=0.5, max_depth=40.,
+
+    ground_truth=None
+    )
+
     BLENDER_SCENE = DatasetInfo(
         root="home_made",
         image_ids=9,
