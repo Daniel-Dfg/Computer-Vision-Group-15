@@ -65,7 +65,7 @@ echo "Python dependencies downloaded."
 
 echo "Downloading C++ dependencies and compiling..."
 
-if ! bash $CURRENT_PATH/cpp_emvs/cpp/install.sh --vcpkg-path $1 > /dev/null; then
+if ! bash $CURRENT_PATH/cpp_emvs/cpp/install.sh --vcpkg-path $VCPKG_PATH; then
     echo "An error occured with C++ installation. Most commonly, this could be caused by CMake not locating nanobind."
     echo "If this is the case (as indicated by the CMake errors above), try changing line 18 of the CMakeFiles.txt"
     echo -e "  \033[33m18 | set(Python_FIND_VIRTUALENV FIRST)\033[0m"
