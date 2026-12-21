@@ -15,7 +15,7 @@ set(INSTALL_DIR cpp_emvs)      # Installation directory (where to put the CPytho
 
 # nanobind setup
 set(Python_FIND_STRATEGY LOCATION)
-set(Python_FIND_VIRTUALENV ONLY)
+set(Python_FIND_VIRTUALENV FIRST)
 find_package(Python 3.13 REQUIRED
     COMPONENTS          Interpreter Development.Module
     OPTIONAL_COMPONENTS Development.SABIModule
