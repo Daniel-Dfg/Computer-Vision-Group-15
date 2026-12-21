@@ -67,7 +67,7 @@ std::unordered_map<size_t, const XPointCloud> const XConsistencyFilter::filter(
 
     std::unordered_map<size_t, kd_tree_depth_pair> found;
 
-    printf("  Preprocessing point clouds...")
+    printf("  Preprocessing point clouds...");
 
     for (const auto &[image_id, cloud] : point_clouds) {
         if (cloud.size() > 0) {

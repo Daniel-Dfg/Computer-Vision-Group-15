@@ -87,7 +87,7 @@ if __name__ == "__main__":
         print("  Consistency filtered")
 
         final = voxel.filter([PointCloud.from_XPointCloud(xc) for xc in filtered_clouds.values()])
-        print("  Voxel filtered")
+        print(f"  Voxel filtered, points = {len(final.points)}")
 
         total_points.append(len(final.points))
 
@@ -97,7 +97,7 @@ if __name__ == "__main__":
         outlier_count = np.count_nonzero(errors >= 0.001)
         outlier_counts.append(outlier_count)
 
-        print(f"Done for C = {c}")
+        print(f"Done for C = {c}, outlier count = {outlier_count}")
 
     # # print(errors < 0.6)
     with open("res.txt", "x") as f:

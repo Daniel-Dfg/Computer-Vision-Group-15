@@ -15,7 +15,7 @@ xt::xtensor<double, 1> xcalculate_error(
     xt::xtensor<double, 2> errors = xt::empty<double>({ point_cloud.size(), cameras.size() });
 
     for (size_t i = 0; i < cameras.size(); i++) {
-        std::cout << "Processing camera i = " << i << '\n';
+        std::cout << "  Processing camera i = " << i << '\n';
 
         const XCamera &cam = cameras[i];
 
@@ -39,10 +39,10 @@ xt::xtensor<double, 1> xcalculate_error(
 
         xt::view(errors, xt::keep(xt::nonzero(has_match)[0]), i) = error;
 
-        printf("  Error calculated\n");
+        printf("    Error calculated\n");
     }
 
-    printf("All errors calculated\n");
+    printf("  All errors calculated\n");
 
     return xt::amin(errors, { 1 }, xt::evaluation_strategy::immediate);
 }
