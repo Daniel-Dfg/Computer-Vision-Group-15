@@ -114,7 +114,6 @@ xt::xtensor<double, 2> XDepthEstimator::estimateDepth() {
     size_t job_n = 0;
 
     while (!jobs.empty()) {
-        // std::cout << jobs.size() << '\n';
         auto &[y, x, min_depth, max_depth] = jobs.front();
         jobs.pop();
 

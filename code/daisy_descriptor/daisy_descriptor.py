@@ -57,8 +57,6 @@ class DaisyDescriptor(BaseModel):
         # Make sure our data types are signed... *cough* totally didn't make that mistake *cough*
         signed_image = self._image.astype(np.float64)
 
-        # dx = ndimage.convolve1d(signed_image, [1, 0, -1], axis=1)
-        # dy = ndimage.convolve1d(signed_image, [1, 0, -1], axis=0)
         dx = np.zeros_like(signed_image)
         dy = np.zeros_like(signed_image)
         dx[:, :-1] = np.diff(signed_image, n=1, axis=1)
@@ -71,16 +69,6 @@ class DaisyDescriptor(BaseModel):
             g[g < 0] = 0
 
             orientation_maps[hq, :, :] = g
-        # magnitudes = np.sqrt(dx * dx + dy * dy)
-        # orientations = np.arctan2(dy, dx)
-
-        # k = self.H / np.pi
-
-        # for hq in range(self.H):
-        #     theta = (float(hq) / self.H) * 2*np.pi
-
-        #     orientation_maps[hq, :, :] = np.exp(k * np.cos(orientations - theta))
-        #     orientation_maps[hq, :, :] = orientation_maps[hq, :, :] * magnitudes
 
         return orientation_maps
 
@@ -88,8 +76,6 @@ class DaisyDescriptor(BaseModel):
         """Calculates all convolved orientation map layers
         """
         assert(self._image is not None)
-
-        # t = time.time_ns()
 
         h, w = self._image.shape
         descriptor_size = int(np.ceil(self.R))
@@ -105,18 +91,14 @@ class DaisyDescriptor(BaseModel):
 
         for rq in range(1, self.Q):
             sigma = np.sqrt(sigmas[rq] * sigmas[rq] - sigmas[rq-1] * sigmas[rq-1])
-            # for hq in range(self.H):
-            #     last_blurred = ndimage.gaussian_filter(self._orientation_maps[hq], sigmas[rq])
-            # sigma = sigmas[rq]
             
-            # last_blurred = ndimage.gaussian_filter(self._orientation_maps, (0, sigma, sigma))
             last_blurred = ndimage.gaussian_filter(last_blurred, (0, sigma, sigma))
-                # convolved[rq, hq, :, :] = np.pad(last_blurred, ((descriptor_size, descriptor_size), (descriptor_size, descriptor_size)), constant_values=0)
-            convolved[rq, :, :, :] = np.pad(last_blurred, ((0, 0), (descriptor_size, descriptor_size), (descriptor_size, descriptor_size)), constant_values=0)
-
-        # t2 = time.time_ns()
-
-        # print(f"Convolved orientations: {(t2-t)//1_000_000} ms")
+            convolved[rq, :, :, :] = np.pad(
+                last_blurred, (
+                    (0, 0), 
+                    (descriptor_size, descriptor_size), 
+                    (descriptor_size, descriptor_size)
+                ), constant_values=0)
 
         return convolved
 
@@ -252,72 +234,3 @@ class DaisyDescriptor(BaseModel):
             XDaisyParameters(self.R, self.Q, self.T, self.H),
             self._convolved_orientations
         )
-
-# Testing
-
-if __name__ == "__main__":
-    import matplotlib.pyplot as plt
-    # import imageio
-    from PIL import Image
-
-    import cv2
-
-    h = 8
-
-    d = DaisyDescriptor(DaisyParameters(R=8, Q=2, T=4, H=h))
-
-    im = np.array(Image.open("./data/rathaus/rdimage.002.ppm").convert("L"))
-    d.set_image(im)
-    desc = d.get_descriptors_at_points(np.array([
-        [0, 0],
-        [100, 0],
-        [0, 100],
-        [100, 100],
-    ]))
-
-    print(desc)
-
-    # cv2.Feature2D.getDefaultName
-
-    # print(im)
-
-    m = d._convolved_orientations
-
-    # print(m[1])
-    
-
-    # plt.imshow(d._orientation_maps[1], cmap="gray", vmin=0, vmax=255)
-    _, axes = plt.subplots(2, h//2)
-    axes = axes.flatten()
-    for i in range(h):
-        axes[i].imshow(d._convolved_orientations[1, i], cmap="gray", vmin=0, vmax=5)
-        axes[i].title.set_text(f"orientation map {i}")
-
-    plt.show()
-
-    # print(im)
-    
-    # import matplotlib.pyplot as plt
-
-
-    # d = Daisy(R=10, Q=10, T=6, H=1)
-
-    # d.orient_grid_points(np.pi /6)
-    # print(d._oriented_grid_points)
-
-    # # print(d._grid_points)
-    # xp = d._grid_points[:, 1]
-    # yp = d._grid_points[:, 0]
-
-    # plt.plot(xp, yp, "o")
-
-    # xp = d._oriented_grid_points[:, :, 1]
-    # yp = d._oriented_grid_points[:, :, 0]
-
-    # plt.plot(xp, yp, "s")
-
-    # ax = plt.gca()
-    # ax.set_xlim((-15, 15))
-    # ax.set_ylim((-15, 15))
-
-    # plt.show()

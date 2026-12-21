@@ -12,14 +12,11 @@ def load_image(dataset: DatasetInfo, image_id: int, data_dir: str) -> ImageData:
     if not dataset.is_id_valid(image_id):
         raise ValueError(f"Image id {image_id} doesn't exist in dataset \"{dataset.root}\"")
 
-    # root_path = f"./data/{dataset.root}/"
     root_path = os.path.join(data_dir, dataset.root)
 
     camera_filename = dataset.camera_format.format(image_id)
     image_filename = dataset.image_format.format(image_id)
 
-    # camera_path = root_path + f"{dataset.camera_directory}/{camera_filename}"
-    # image_path = root_path + f"{dataset.image_directory}/{image_filename}"
     camera_path = os.path.join(root_path, dataset.camera_directory, camera_filename)
     image_path = os.path.join(root_path, dataset.image_directory, image_filename)
 
@@ -30,7 +27,6 @@ def load_image(dataset: DatasetInfo, image_id: int, data_dir: str) -> ImageData:
         assert dataset.calibration_point_format is not None
 
         calib_point_filename = dataset.calibration_point_format.format(image_id)
-        # calibration_point_path = root_path + f"{dataset.calibration_point_directory}/{calibration_point_filename}"
         calib_point_path = os.path.join(root_path, dataset.calibration_point_directory, calib_point_filename)
 
         calibration_points = PointCloud.from_ppm(calib_point_path)

@@ -1,17 +1,15 @@
-All three used datasets are available at https://documents.epfl.ch/groups/c/cv/cvlab-unit/www/data/multiview/denseMVS.html
-
-
+All used datasets are available at https://documents.epfl.ch/groups/c/cv/cvlab-unit/www/data/multiview/denseMVS.html
 
 ## IMPORTANT 
 
 All dataset folders must keep their original name and be put in `/data`.
-When downloading and unpacking the datasets, you will see all camera and image files in a single folder named `<dataset_name>/urd/`. 
-Please rearrange the files that way : 
+When downloading and unpacking the datasets, you will see all camera and image files in a single folder named `<dataset_name>/urd/`.
+
+Please rearrange the files as follows :
 
 - All images in the folder `<dataset_name>/images/` (create the `images` folder yourself);
 
 - All cameras (files with the `.camera` extension) in a folder `<dataset_name>/cameras` (create the `cameras` folder yourself).
-
 
 For example, downloading _Entry-P10_ gives you a `castle_entry_dense` folder. Its `.png` files should go in `/data/castle_entry_dense/images` and its `.camera` files should go in `/data/castle_entry_dense/cameras`.  
 

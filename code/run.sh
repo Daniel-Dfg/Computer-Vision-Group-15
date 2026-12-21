@@ -12,6 +12,16 @@ while (( $# >= 1 )); do
             shift
             shift
         ;;
+        --check-error)
+            POINT_CLOUD=$2
+            shift
+            shift
+        ;;
+        --downsample)
+            DOWNSAMPLE=$2
+            shift
+            shift
+        ;;
     *) break;
     esac;
 done
@@ -71,11 +81,22 @@ echo "C++ compiled and installed."
 
 # 2. Execution
 
-echo "Running main.py..."
-
 if [[ ! -n $DATASET ]]; then
     echo -e "-- No dataset given. Using default (\"home_made\")..."
     DATASET="home_made"
 fi
 
-$PYTHON $CURRENT_PATH/main.py --dataset $DATASET
+if [[ ! -n $POINT_CLOUD ]]; then
+    echo "Running main.py, reconstructing point cloud..."
+
+    $PYTHON $CURRENT_PATH/main.py --dataset $DATASET
+else
+    echo "Running main.py, checking existing point cloud error..."
+
+    # Default ground truth downsampling = 1 (no downsampling)
+    if [[ ! -n $DOWNSAMPLE ]]; then
+        DOWNSAMPLE=1
+    fi
+
+    $PYTHON $CURRENT_PATH/main.py --dataset $DATASET --check-error $POINT_CLOUD --downsample $DOWNSAMPLE
+fi

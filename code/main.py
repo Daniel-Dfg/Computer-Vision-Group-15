@@ -55,18 +55,7 @@ def run_pipeline(
 
     for idx, pair in enumerate(pairs):
         print(f"  Estimating pair {idx+1}/{len(pairs)}: Ref Image {pair.ref_id} <-> Target Image {pair.target_id}...")
-        # estimator = DepthEstimator(
-        #     image_pair=pair,
-        #     images=images,
-        #     resolution=resolution,
-        #     min_depth=dataset.min_depth,
-        #     max_depth=dataset.max_depth,
-        #     sigma=1.0,
-        #     ratio_threshold=ratio_threshold,
-        #     daisy_params=daisy_params
-        # )
-
-        # _, points_3d = estimator.estimate_depth()
+        
         points_3d = estimate_depth(
             images[pair.ref_id], images[pair.target_id], pair,
             daisy_params, resolution, dataset.min_depth,dataset.max_depth,
@@ -82,7 +71,7 @@ def run_pipeline(
             raw_clouds_by_image[pair.ref_id].append(cloud)
 
     # Consolidate candidate clouds per reference view
-    candidate_clouds: dict[int, PointCloud] = {}
+    candidate_clouds: dict[int, PointCloud | None] = {}
     for img_id, cloud_list in raw_clouds_by_image.items():
         if cloud_list:
             all_pts = np.concatenate([c.points for c in cloud_list], axis=0)
@@ -93,16 +82,10 @@ def run_pipeline(
             )
             candidate_clouds[img_id] = PointCloud(points=all_pts, precision_scores=all_scores)
         else:
-            candidate_clouds[img_id] = PointCloud(points=np.empty((0, 3)))
+            candidate_clouds[img_id] = None
 
-    total_candidates = sum(len(c.points) for c in candidate_clouds.values())
+    total_candidates = sum(len(c.points) for c in candidate_clouds.values() if c is not None)
     print(f"Total candidate 3D points generated: {total_candidates}")
-
-    # print("Creating intermediate .ply...")
-    # for i, c in candidate_clouds.items():
-    #     c.to_ply(os.path.join(project_root, "..", "..", f"intermediate_{i}.ply"))
-    # all_points = np.concat([c.points for c in candidate_clouds.values()])
-    # PointCloud(points=all_points).to_ply(os.path.join(project_root, "intermediate.ply"))
 
     # 4. Multi-View Consistency Filtering
     print("\n[4/5] Applying Multi-View Consistency Filter...")
@@ -112,14 +95,15 @@ def run_pipeline(
     )
 
     # To C++ bindings
-    xclouds = {i: p.to_XPointCloud() for i, p in candidate_clouds.items()}
-    xcameras = {i: im.camera.to_XCamera() for i, im in enumerate(images)}
+    # Only take the cameras and point clouds that have points
+    xclouds = {i: p.to_XPointCloud() for i, p in candidate_clouds.items() if p is not None}
+    xcameras = {i: im.camera.to_XCamera() for i, im in enumerate(images) if candidate_clouds[i] is not None}
 
     # Get closest cameras to each image
     closest_neighbors: dict[int, list[int]] = {}
     
     for i in range(len(images)):
-        others = [other for other in candidate_clouds.keys() if other != i]
+        others = [other for other in candidate_clouds.keys() if other != i and candidate_clouds[other] is not None]
         others.sort(key=lambda other, im = i: abs(1. - pairer.compute_scale_ratio(images[im], images[other], pairer.MIN_DEPTH, pairer.MAX_DEPTH)))
         
         closest_neighbors[i] = others
@@ -147,21 +131,65 @@ def run_pipeline(
     print(f"\nSuccessfully exported point cloud to: {out_path}")
     print(f"Pipeline completed in {time.time() - t0:.2f} seconds.")
 
-    # calculate_error(images, final_cloud, np.array([]))
-    # ground_truth = read_ground_truth(dataset, data_dir, 1)
-    # errors = calculate_error(images, final_cloud, ground_truth)
+def check_error(
+    point_cloud_path: str,
+    dataset=Datasets.FOUNTAIN,
+    ground_truth_downsample=1
+):
+    project_root = os.path.dirname(os.path.abspath(__file__))
+    data_dir = os.path.join(project_root, "..", "data")
 
-    # print(errors)
+    # Load point clouds
+
+    point_cloud_abs_path = os.path.join(project_root, point_cloud_path)
+    cloud = read_ply(point_cloud_abs_path)
+    
+    print(f"Loaded point cloud: {point_cloud_abs_path}")
+    print(f"-- Points: {cloud.points.shape[0]}")
+
+    ground_truth = read_ground_truth(dataset, data_dir, ground_truth_downsample)
+
+    print(f"Loaded ground truth for dataset \"{dataset.root}\"")
+    print(f"-- Points after downsampling by {ground_truth_downsample}: {ground_truth.shape[0]}")
+
+    # Load cameras
+
+    images = load_images_from_dataset(dataset, data_dir)
+    xcameras = [im.camera.to_XCamera() for im in images]
+
+    # Calculate error
+
+    errors = ce.xcalculate_error(xcameras, cloud.to_XPointCloud(), ground_truth)
+    outlier_count = np.count_nonzero(errors >= 0.001)
+
+    filepath = os.path.join(point_cloud_abs_path)[:-4] + "_error.txt"
+
+    with open(filepath, "w", encoding="utf-8") as f:
+        f.write(f"Outliers (error >= 0.1%): {outlier_count}\n")
+        f.write("Errors:\n")
+
+        for e in errors:
+            f.write(f"{e}\n")
 
 if __name__ == "__main__":
     import sys, argparse
 
     parser = argparse.ArgumentParser()
+
     parser.add_argument("--dataset", choices=Datasets.all_roots())
+    parser.add_argument("--check-error", type=str)
+    parser.add_argument("--downsample", type=int)
+    
     args = parser.parse_args(sys.argv[1:])
 
     dataset = Datasets.get_from_root(args.dataset)
+    dataset = dataset if dataset is not None else Datasets.BLENDER_SCENE
 
-    run_pipeline(
-        dataset=dataset if dataset is not None else Datasets.BLENDER_SCENE
-    )
+    if args.check_error is None:
+        run_pipeline(dataset=dataset)
+    else:
+        check_error(
+            point_cloud_path=args.check_error,
+            dataset=dataset,
+            ground_truth_downsample=args.downsample
+        )

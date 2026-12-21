@@ -4,12 +4,18 @@
 
 #include <ostream>
 
+/**
+ * @brief Parameters for the DAISY descriptor (see Tola et al. for details)
+ */
 struct XDaisyParameters {
-    double R = 8;
-    size_t Q = 2;
-    size_t T = 4;
-    size_t H = 4;
+    double R = 8;  // Descriptor radius
+    size_t Q = 2;  // Radius quantization count
+    size_t T = 4;  // Angle quantization count
+    size_t H = 4;  // Histogram count (number of gradient orientations)
 
+    /**
+     * @brief Return a new set of parameters with radius scaled by a given factor
+     */
     XDaisyParameters scale(double s) {
         return { R*s, Q, T, H };
     }
@@ -37,9 +43,6 @@ class XFastDaisySampler {
      */
     xt::xtensor<double, 2> calculateGridPoints();
 
-    // xt::xtensor<double, 3> calculateOrientationMaps(const xt::xtensor<std::uint8_t, 2> &image);
-    // void calculateConvolvedOrientations(const xt::xtensor<double, 3> &orientation_maps);
-
     /**
      * @brief Sets the rotation of the descriptor.
      * 
@@ -63,8 +66,4 @@ public:
      * @brief Samples the descriptor at the given set of points, at the given angle.
      */
     xt::xtensor<double, 2> getDescriptorsAtPoints(xt::xtensor<size_t, 2> points, double angle);
-
-    // for testing
-    // auto get_grid_points() { return grid_points; }
-    // auto get_oriented_grid_points() { return oriented_grid_points; }
 };

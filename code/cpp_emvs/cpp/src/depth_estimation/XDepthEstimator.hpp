@@ -11,6 +11,9 @@
 #include <vector>
 #include <memory>
 
+/**
+ * @brief XDepthEstimator parameters relating to the images being processed
+ */
 struct XImagePairParams {
     size_t ref_width, ref_height, target_width, target_height;
 
@@ -18,6 +21,9 @@ struct XImagePairParams {
     std::shared_ptr<XFastDaisySampler> ref_daisy, target_daisy;
 };
 
+/**
+ * @brief XDepthEstimator parameters relating to the depth estimation itself
+ */
 struct XDepthEstimationParams {
     size_t resolution;
     double min_depth, max_depth;
@@ -25,6 +31,9 @@ struct XDepthEstimationParams {
     double ratio_threshold;
 };
 
+/**
+ * @brief Class handling depth estimation of a reference image based on a paired target image.
+ */
 class XDepthEstimator {
     const double full_min_depth, full_max_depth;
     const double sigma, ratio_threshold;

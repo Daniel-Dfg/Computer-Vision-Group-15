@@ -132,6 +132,9 @@ class ImagePairer(BaseModel):
                 
                 baseline_angle = self.compute_baseline_angle(im, images[j])
                 scale_ratio = self.compute_scale_ratio(im, images[j], self.MIN_DEPTH, self.MAX_DEPTH)
+
+                print(baseline_angle)
+                print(scale_ratio)
                 
                 if self._is_valid(baseline_angle, scale_ratio):
                     scale_distance = abs(1. - scale_ratio)

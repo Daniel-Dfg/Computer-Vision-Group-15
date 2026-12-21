@@ -1,11 +1,13 @@
 #pragma once
 
 #include "common_types.hpp"
+#include "xtensor_op.hpp"
 
 #include <xtensor/containers/xtensor.hpp>
 #include <xtensor/core/xexpression.hpp>
 
 #include <array>
+#include <tuple>
 
 struct XCamera final {
     const Mat3 K, R;
@@ -16,7 +18,6 @@ struct XCamera final {
     const Vec3 principal_ray_direction;
     const Mat3 inv_K;
 
-    // XCamera(const Mat3 K, const Mat3 R, const Vec3 t, const std::array<double, 3> distortion_coeffs, bool c2w);
     XCamera(const Mat3 K, const Mat3 R, const Vec3 t, const Vec3 C, const std::array<double, 3> distortion_coeffs);
     ~XCamera() = default;
 
@@ -32,15 +33,12 @@ struct XCamera final {
         return projectWorldPoints(points);
     };
     
-    // auto projectCameraPoints(const auto points) const;
-    // auto projectWorldPoints(const xt::xexpression< points) const;
-    // auto projectWorldPoints(const auto points) const;
-
-    xt::xtensor<double, 2> getVisiblePoints(const xt::xtensor<double, 2> &points, double screen_width, double screen_height);
-    
 private:
     // Delegating constructor, C++ is a joy
     XCamera(const Mat3 K, const Mat3 R, const Vec3 t, const Vec3 w2c_C, const std::array<double, 3> distortion_coeffs, bool c2w);
     
+    /**
+     * @brief Calculate the radial distortion factor for the given points
+     */
     xt::xtensor<double, 1> radialDistortionFactor(auto normalized_points) const;
 };

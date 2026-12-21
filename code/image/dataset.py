@@ -42,9 +42,13 @@ class Datasets:
     @staticmethod
     def all_datasets() -> list[DatasetInfo]:
         return [
-            Datasets.FOUNTAIN,
-            Datasets.BLENDER_SCENE,
-            Datasets.HERZJEZU,
+            Datasets.BLENDER_SCENE,         # home_made
+            Datasets.FOUNTAIN,              # fountain-p11
+            Datasets.HERZJEZU,              # herz-jesu-p8
+            Datasets.HERZJEZU_LARGE,        # herz-jezu-p25
+            Datasets.CASTLE_ENTRY_DENSE,    # entry-p10
+            Datasets.CASTLE_DENSE,          # castle-p19
+            Datasets.CASTLE_DENSE_LARGE,    # castle-p30
         ]
 
     @staticmethod
@@ -94,79 +98,79 @@ class Datasets:
         image_width=3072, image_height=2048,
         min_depth=0.5, max_depth=25.,
 
-        ground_truth=None
+        ground_truth="herzjesu.ply"
     )
 
     HERZJEZU_LARGE = DatasetInfo(
-    root="herzjesu_dense_large",
-    image_ids=25,
+        root="herzjesu_dense_large",
+        image_ids=25,
 
-    camera_directory="cameras",
-    image_directory="images",
-    calibration_point_directory=None,
+        camera_directory="cameras",
+        image_directory="images",
+        calibration_point_directory=None,
 
-    camera_format="{:04}.png.camera",
-    image_format="{:04}.png",
-    calibration_point_format=None,
+        camera_format="{:04}.png.camera",
+        image_format="{:04}.png",
+        calibration_point_format=None,
 
-    image_width=3072, image_height=2048,
-    min_depth=0.5, max_depth=25.,
+        image_width=3072, image_height=2048,
+        min_depth=0.5, max_depth=25.,
 
-    ground_truth=None
+        ground_truth=None
     )
 
     CASTLE_ENTRY_DENSE = DatasetInfo(
-    root="castle_entry_dense",
-    image_ids=10,
+        root="castle_entry_dense",
+        image_ids=10,
 
-    camera_directory="cameras",
-    image_directory="images",
-    calibration_point_directory=None,
+        camera_directory="cameras",
+        image_directory="images",
+        calibration_point_directory=None,
 
-    camera_format="{:04}.png.camera",
-    image_format="{:04}.png",
-    calibration_point_format=None,
+        camera_format="{:04}.png.camera",
+        image_format="{:04}.png",
+        calibration_point_format=None,
 
-    image_width=3072, image_height=2048,
-    min_depth=0.5, max_depth=25.,
+        image_width=3072, image_height=2048,
+        min_depth=0.5, max_depth=25.,
 
-    ground_truth=None
+        ground_truth=None
     )
 
     CASTLE_DENSE = DatasetInfo(
-    root="castle_dense",
-    image_ids=19,
+        root="castle_dense",
+        image_ids=19,
 
-    camera_directory="cameras",
-    image_directory="images",
-    calibration_point_directory=None,
+        camera_directory="cameras",
+        image_directory="images",
+        calibration_point_directory=None,
 
-    camera_format="{:04}.png.camera",
-    image_format="{:04}.png",
-    calibration_point_format=None,
+        camera_format="{:04}.png.camera",
+        image_format="{:04}.png",
+        calibration_point_format=None,
 
-    image_width=3072, image_height=2048,
-    min_depth=0.5, max_depth=25.,
+        image_width=3072, image_height=2048,
+        min_depth=0.5, max_depth=25.,
 
-    ground_truth=None
+        ground_truth=None
     )
 
     CASTLE_DENSE_LARGE = DatasetInfo(
-    root="castle_dense_arge",
-    image_ids=30,
+        root="castle_dense_large",
+        image_ids=30,
 
-    camera_directory="cameras",
-    image_directory="images",
-    calibration_point_directory=None,
+        camera_directory="cameras",
+        image_directory="images",
+        calibration_point_directory=None,
 
-    camera_format="{:04}.png.camera",
-    image_format="{:04}.png",
-    calibration_point_format=None,
+        camera_format="{:04}.png.camera",
+        image_format="{:04}.png",
+        calibration_point_format=None,
 
-    image_width=3072, image_height=2048,
-    min_depth=0.5, max_depth=40.,
+        image_width=3072, image_height=2048,
+        min_depth=0.5, max_depth=40.,
 
-    ground_truth=None
+        ground_truth=None
     )
 
     BLENDER_SCENE = DatasetInfo(

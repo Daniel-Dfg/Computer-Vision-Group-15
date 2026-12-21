@@ -13,14 +13,7 @@ def estimate_depth(
         resolution: int, min_depth: float, max_depth: float,
         sigma: float, ratio_threshold: float
 ) -> npt.NDArray[np.float64]:
-    """_summary_
-
-    Args:
-        ref (ImageData): _description_
-        target (ImageData): _description_
-
-    Returns:
-        npt.NDArray[np.float64]: _description_
+    """Estimates the depth for all pixels of a reference image, given a paired target image.
     """
     ref_daisy = DaisyDescriptor(params=daisy_params.scale(pair.scale_ratio))
     target_daisy = DaisyDescriptor(params=daisy_params)

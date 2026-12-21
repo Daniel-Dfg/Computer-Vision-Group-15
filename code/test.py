@@ -51,7 +51,7 @@ if __name__ == "__main__":
         print(f"Read intermediate_{i}.ply")
         # if i == 2: break
 
-    voxel = VoxelGridFilter()
+    voxel = VoxelGridFilter(voxel_size=0.02)
     ground_truth = read_ground_truth(ds, data_dir, 1)
     print("Read ground truth")
 
@@ -94,7 +94,7 @@ if __name__ == "__main__":
         errors = ce.xcalculate_error(list(xcameras.values()), final.to_XPointCloud(), ground_truth)
         print("  Error calculated")
 
-        outlier_count = np.count_nonzero(errors >= 0.1)
+        outlier_count = np.count_nonzero(errors >= 0.001)
         outlier_counts.append(outlier_count)
 
         print(f"Done for C = {c}")

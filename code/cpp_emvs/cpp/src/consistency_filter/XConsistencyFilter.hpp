@@ -14,6 +14,9 @@ class XConsistencyFilter {
     const size_t min_consistent_views;
     const double tolerance_thresh;
 
+    /**
+     * @brief Get points in the given set that are confirmed by the given camera.
+     */
     auto isConfirmedBy(
         const xt::xtensor<double, 2> &points,
         const XCamera &neighbor_cam,
@@ -27,6 +30,9 @@ public:
     );
     ~XConsistencyFilter() = default;
 
+    /**
+     * @brief Filters point clouds according to a consistency threshold.
+     */
     std::unordered_map<size_t, const XPointCloud> const filter(
         const std::unordered_map<size_t, const XPointCloud &> &point_clouds,
         const std::unordered_map<size_t, const XCamera &> &cameras,

@@ -28,16 +28,6 @@ std::ostream& operator<<(std::ostream& os, const XDaisyParameters &d) {
 
 /* ---- PRIVATE XFastDaisySampler ---- */
 
-// xt::xtensor<double, 1> _gaussianKernel1D(double sigma, size_t radius) {
-//     auto x = xt::arange(-radius, radius+1);
-
-//     // x^2 here is basically ||x' - x||^2 due to how convolution works
-//     auto phi_x = xt::exp(-0.5 / sigma / sigma * x * x);
-//     return phi_x / xt::sum(phi_x);
-// } 
-
-
-
 xt::xtensor<double, 2> XFastDaisySampler::calculateGridPoints() {
     // std::cout << grid_points.shape(0) << '\n';
     xt::xtensor<double, 2> points({ grid_point_count, 2 });
@@ -58,46 +48,6 @@ xt::xtensor<double, 2> XFastDaisySampler::calculateGridPoints() {
 
     return points;
 }
-
-// xt::xtensor<double, 3> XFastDaisySampler::calculateOrientationMaps(const xt::xtensor<std::uint8_t, 2> &image) {
-//     assert(initialized);
-
-//     xt::xtensor<double, 3> orientation_maps({ H, im_h, im_w });
-//     xt::xtensor<double, 2> signed_image = xt::cast<double>(image);
-
-//     xt::xtensor<double, 2> dx = xt::zeros_like(signed_image);
-//     xt::xtensor<double, 2> dy = xt::zeros_like(signed_image);
-
-//     xt::view(dx, xt::all(), xt::range(_, -1)) = xt::diff(signed_image, 1, 1);
-//     xt::view(dy, xt::range(_, -1), xt::all()) = xt::diff(signed_image, 1, 0);
-
-//     for (size_t hq = 0; hq < H; hq++) {
-//         double theta = ((double)hq / H) * 2. * M_PI;
-
-//         auto g = xt::eval(std::cos(theta) * dx + std::sin(theta) * dy);
-//         xt::filtration(g, g < 0) = 0.;
-
-//         xt::view(orientation_maps, hq, xt::all(), xt::all()) = g;
-//     }
-
-//     return orientation_maps;
-// }
-
-// void XFastDaisySampler::calculateConvolvedOrientations(const xt::xtensor<double, 3> &orientation_maps) {
-//     assert(initialized);
-
-//     auto convolved = xt::empty<double>({ 
-//         Q, H, im_h + descriptor_size * 2ul, im_w + descriptor_size * 2ul
-//     });
-
-//     std::vector<double> sigmas(Q);
-
-//     for (size_t rq = 0; rq < Q; rq++) {
-//         sigmas[rq] = ((double)rq + 1.) / ((double)Q * 2.) * R;
-//     }
-
-//     // auto last_blurred = 
-// }
 
 /* ---- PUBLIC XFastDaisySampler ---- */
 

@@ -16,6 +16,9 @@ struct UniformSamples {
     xt::xtensor<double, 1> discretization_errors;
 };
 
+/**
+ * @brief Sampler for uniform sampling along target image epipolar lines
+ */
 class NonUniformSpaceSampler {
     const size_t r;
     const XCamera &ref;
