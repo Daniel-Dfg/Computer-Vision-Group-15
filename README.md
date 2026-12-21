@@ -4,14 +4,33 @@
 
 ## Installation process
 
-Install dependencies via `python -m pip install -r requirements.txt`.
+create a `venv` at the project root, then install dependencies via `python -m pip install -r requirements.txt` (or with `python3` on GNU/Linux).
 
 Download the datasets you wish following the instructions in `/data/README-data.md`.
 
+## Run instructions
 
-### C++ modules
 
-Compile and install C++ modules by running `bash cpp/install.sh` from the root directory. This assumes that:
+The project can be run by executing the `run.sh` script in the `code/` directory with the following arguments:
+
+- `--vcpkg-path <PATH_TO_VCPKG>`: Point the script to the root folder of a valid installation of `vcpkg`, for `C++` dependency resolution.
+- `--dataset <FOLDER>`: Specify the dataset to run the pipeline on by giving the name of its root folder.
+- `--check-error <PATH_TO_POINTCLOUD>`: If this option is present, the program will run the error-checking algorithm instead, using the given dataset's ground truth as a reference (if it exists).
+- `--downsample <FACTOR>`: If in error-checking mode, this option specifies how heavily the ground truth should be downsampled, if needed.
+
+**Examples:**
+
+- Execute the point cloud reconstruction on Fountain-P11:
+  `bash code/run.sh --vcpkg-path ~/.vcpkg --dataset fountain-p11`
+
+- Get the depth errors of all the points in a generated Herz-Jesu-P8 point cloud:
+  `bash code/run.sh --vcpkg-path ~/.vcpkg --dataset herzjesu_dense --check-error herzjesu_dense_reconstruction.ply`
+
+Note that the first run will take a while, to install all dependencies. 
+
+### C++ modules - manual compilation
+
+Compile and install C++ modules by running `bash code/cpp_emvs/cpp/install.sh` from the root directory. This assumes that:
 - CMake 3.15 or above is installed
 - Python 3.13 or above is installed; if a virtual environment is set up, the build will target its version of Python
 - `nanobind` has been installed (this can be done automatically by installing the project dependencies above)
@@ -36,23 +55,6 @@ Compilation requires `vcpkg` to resolve dependencies; the installation script th
 }
 ```
 
-## Run instructions
-
-
-The project can be run by executing the `run.sh` script in the `code/` directory with the following arguments:
-
-- `--vcpkg-path <PATH_TO_VCPKG>`: Point the script to the root folder of a valid installation of `vcpkg`, for `C++` dependency resolution.
-- `--dataset <FOLDER>`: Specify the dataset to run the pipeline on by giving the name of its root folder.
-- `--check-error <PATH_TO_POINTCLOUD>`: If this option is present, the program will run the error-checking algorithm instead, using the given dataset's ground truth as a reference (if it exists).
-- `--downsample <FACTOR>`: If in error-checking mode, this option specifies how heavily the ground truth should be downsampled, if needed.
-
-**Examples:**
-
-- Execute the point cloud reconstruction on Fountain-P11:
-  `bash code/run.sh --vcpkg-path ~/.vcpkg --dataset fountain-p11`
-
-- Get the depth errors of all the points in a generated Herz-Jesu-P8 point cloud:
-  `bash code/run.sh --vcpkg-path ~/.vcpkg --dataset herzjesu_dense --check-error herzjesu_dense_reconstruction.ply`
 
 
 ## Expected metric numbers
