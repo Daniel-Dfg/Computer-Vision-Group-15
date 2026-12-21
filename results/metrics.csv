@@ -1,0 +1,10 @@
+
+Dataset,Point count,Execution time,Outliers (>= 0.1% error)
+Custom Blender dataset,"116,846",2542.61 seconds,53556
+Fountain-P11,"544,104",2644.41 seconds,"426,349"
+Herz-Jesu-P8,"263,194",321.48 seconds,"138,800"
+Herz-Jesu-P25,"1,909,246",2051.92 seconds,
+Entry-P10,"875,046",445.23 seconds,
+Castle-P19,"23,662",126.50 seconds,
+Castle-P30,"10,297,809",1448.14 seconds,
+

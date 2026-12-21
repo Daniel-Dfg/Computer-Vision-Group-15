@@ -36,9 +36,36 @@ Compilation requires `vcpkg` to resolve dependencies; the installation script th
 }
 ```
 
+## Run instructions
+
+
+The project can be run by executing the `run.sh` script in the `code/` directory with the following arguments:
+
+- `--vcpkg-path <PATH_TO_VCPKG>`: Point the script to the root folder of a valid installation of `vcpkg`, for `C++` dependency resolution.
+- `--dataset <FOLDER>`: Specify the dataset to run the pipeline on by giving the name of its root folder.
+- `--check-error <PATH_TO_POINTCLOUD>`: If this option is present, the program will run the error-checking algorithm instead, using the given dataset's ground truth as a reference (if it exists).
+- `--downsample <FACTOR>`: If in error-checking mode, this option specifies how heavily the ground truth should be downsampled, if needed.
+
+**Examples:**
+
+- Execute the point cloud reconstruction on Fountain-P11:
+  `bash code/run.sh --vcpkg-path ~/.vcpkg --dataset fountain-p11`
+
+- Get the depth errors of all the points in a generated Herz-Jesu-P8 point cloud:
+  `bash code/run.sh --vcpkg-path ~/.vcpkg --dataset herzjesu_dense --check-error herzjesu_dense_reconstruction.ply`
+
+
 ## Expected metric numbers
 
-TODO
+| Dataset | Point count | Execution time | Outliers ($\geq$ 0.1% error) |
+|:--------|:-----------:|:--------------:|:----------------------------:|
+| Custom Blender dataset | 116,846 | 2542.61 seconds | <span style="color:red">53556</span> |
+| Fountain-P11 | 544,104 | 2644.41 seconds | <span style="color:red">426,349</span> |
+| Herz-Jesu-P8 | 263,194 | 321.48 seconds | <span style="color:red">138,800</span> |
+| Herz-Jesu-P25 | 1,909,246 | 2051.92 seconds | |
+| Entry-P10 | 875,046 | 445.23 seconds | |
+| Castle-P19 | <span style="color:red">23,662</span> | 126.50 seconds | |
+| Castle-P30 | 10,297,809 | 1448.14 seconds | |
 
 ## Hardware info
 
