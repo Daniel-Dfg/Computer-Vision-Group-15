@@ -57,7 +57,7 @@ if [[ $INVENV -ne 1 ]]; then
         esac
     done
 fi
-python -m pip install -r requirements.txt > /dev/null
+$PYTHON -m pip install -r requirements.txt > /dev/null
 
 echo "Python dependencies downloaded."
 
