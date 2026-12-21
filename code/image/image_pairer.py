@@ -123,18 +123,15 @@ class ImagePairer(BaseModel):
             best_scale = -1.
             min_scale_distance = float("inf")
 
-            print(f"Pairing image {i}")
+            print(f"  Pairing image {i}")
 
             for j in range(len(images)):
                 if i == j: continue
 
-                print(f"Try: image {j}")
+                print(f"    Try: image {j}")
                 
                 baseline_angle = self.compute_baseline_angle(im, images[j])
                 scale_ratio = self.compute_scale_ratio(im, images[j], self.MIN_DEPTH, self.MAX_DEPTH)
-
-                print(baseline_angle)
-                print(scale_ratio)
                 
                 if self._is_valid(baseline_angle, scale_ratio):
                     scale_distance = abs(1. - scale_ratio)
@@ -148,6 +145,6 @@ class ImagePairer(BaseModel):
             if best_image > -1:
                 pairs.append(ImagePair(ref_id=i, target_id=best_image, baseline_angle_deg=best_angle, scale_ratio=best_scale))
 
-                print(f"Paired with {best_image}")
+                print(f"  Paired with {best_image}")
 
         return pairs
