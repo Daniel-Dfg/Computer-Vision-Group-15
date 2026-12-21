@@ -1,26 +1,17 @@
-# testing
+from image.dataset import Datasets
+from image.image_loader import load_images_from_dataset
+from image.image_pairer import ImagePairer
+from daisy_descriptor.daisy_descriptor import DaisyParameters
+from depth_estimation.estimate_depth import estimate_depth
+from point.voxel_grid import VoxelGridFilter
+from point.point_cloud import PointCloud
+from accuracy_check.read_ply import read_ply, read_ground_truth
+
+import cpp_emvs as ce
 
 import os
 import time
 import numpy as np
-from matplotlib.backend_bases import MouseButton
-
-from image.dataset import Datasets
-from image.image_loader import load_image, load_images_from_dataset
-from image.image_pairer import ImagePairer
-from daisy_descriptor.daisy_descriptor import DaisyParameters
-from depth_estimation.estimate_depth import estimate_depth
-from depth_estimation.depth_estimator import DepthEstimator
-from depth_estimation.consistency_filter import ConsistencyFilter
-from depth_estimation.non_uniform_space_sampler import NonUniformSpaceSampler
-from point.voxel_grid import VoxelGridFilter
-from point.point_cloud import PointCloud
-from accuracy_check.read_ply import read_ply, read_ground_truth
-from accuracy_check.calculate_error import calculate_error
-
-from util.plot import plot_camera, plot_common_visible_points, plot_placed_spheres, plot_points, plot_sphere, plot_visible_points
-
-import cpp_emvs as ce
 
 def run_pipeline(
     dataset=Datasets.FOUNTAIN,

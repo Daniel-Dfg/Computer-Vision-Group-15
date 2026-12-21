@@ -145,9 +145,3 @@ set(CMAKE_INSTALL_PREFIX "../../..")
 install(TARGETS ${MODULE_NAME} DESTINATION ${INSTALL_DIR})
 install(FILES "build/${MODULE_NAME}.pyi" DESTINATION ${INSTALL_DIR})
 install(FILES "build/py.typed" DESTINATION ${INSTALL_DIR})
-
-# -- Testing -- #
-
-# testing
-add_executable(test "src/test.cpp")
-target_link_libraries(test PUBLIC xtensor daisy util camera depth)

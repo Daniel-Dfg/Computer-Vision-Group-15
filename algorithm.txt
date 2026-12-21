@@ -24,7 +24,7 @@ Algorithm 1: Multi-View Stereo Pipeline
 22:       samples <- sample_epipolar_line(x, y, d_min, d_max, cameras[i], cameras[j])
 23:       distances <- L2(D_ref[x,y] - D_target[samples])
 24:       best <- argmin(distances)
-25:       second <- min distance outside neighborhood of best
+25:       second <- second smallest distance 
 26:       IF distances[best] / second <= 0.8 then
 27:         depth[i][x,y] <- depths[best]
 28:         push unestimated neighbors with range [depth - 2.5, depth + 2.5]
@@ -43,7 +43,7 @@ Algorithm 1: Multi-View Stereo Pipeline
 41:       IF votes >= 3 then keep X
 42:
 43:   // STEP 4: Voxel merge
-44:   partition 3D space into voxels of size 0.005
+44:   partition 3D space into voxels of size 0.02
 45:   FOR each voxel DO
 46:     keep point with highest precision score q(X) = f * sin(theta) / |X - C|
 47:
